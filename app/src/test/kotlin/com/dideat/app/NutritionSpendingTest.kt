@@ -1,0 +1,66 @@
+package com.dideat.app
+
+import com.dideat.app.data.*
+import com.dideat.app.domain.*
+import com.dideat.app.domain.MealStatus.*
+import com.dideat.app.domain.MealType.*
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Assert.*
+import org.junit.Test
+
+class NutritionSpendingTest {
+  private val d = LocalDate.of(2026, 3, 2)
+  private val noon = d.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+  private fun snack(qty: Int, pack: Double?, sugar: Double?, paise: Long = 1000) = SnackRow(
+    SnackPurchase(productId = 1, quantity = qty, paise = paise, at = noon),
+    Product(name = "x", packSizeG = pack, sugar = sugar, kcal = 100.0, fat = 1.0, salt = 0.1),
+  )
+
+  @Test fun sugarScalesByPackAndQuantity() {
+    val t = totals(listOf(snack(3, 50.0, 20.0)))
+    assertEquals(30.0, t.sugarG, 1e-9); assertFalse(t.partial)
+  }
+
+  @Test fun missingPackSizeIsPartialNotZeroed() {
+    val t = totals(listOf(snack(1, null, 20.0), snack(1, 100.0, 5.0)))
+    assertEquals(5.0, t.sugarG, 1e-9); assertTrue(t.partial)
+  }
+
+  @Test fun partialOnlyFlagsNutrientsThatAreShown() {
+    val noFat = SnackRow(
+      SnackPurchase(productId = 1, quantity = 1, paise = 100, at = noon),
+      Product(name = "x", packSizeG = 50.0, sugar = 10.0, kcal = 100.0),
+    )
+    assertFalse(totals(listOf(noFat)).partial)
+  }
+
+  @Test fun averageIsPerMealNotPerItem_andRangeInclusive() {
+    val day = d.toEpochDay()
+    val logs = listOf(MealLog(day, LUNCH, OUTSIDE, "A"), MealLog(day, DINNER, OUTSIDE, "B"), MealLog(day, BREAKFAST, HOME))
+    val items = listOf(
+      OutsideItem(date = day, type = LUNCH, name = "Dosa", paise = 6000),
+      OutsideItem(date = day, type = LUNCH, name = "Tea", paise = 1000),
+      OutsideItem(date = day, type = DINNER, name = "dosa", paise = 5000),
+    )
+    val s = spendSummary(logs, items, listOf(snack(2, 1.0, 1.0, 3000)), d, d, ZoneOffset.UTC)
+    assertEquals(12000L, s.outsidePaise); assertEquals(3000L, s.snackPaise)
+    assertEquals(6000L, s.avgOutsideMealPaise); assertEquals(2, s.snackCount)
+    assertEquals("Dosa" to 2, s.topDishes.first())
+    assertEquals("A" to 7000L, s.topPlaces.first())
+    assertEquals(1, s.homeCount); assertEquals(2, s.outsideCount)
+  }
+
+  @Test fun topSnacks_groupsHandAddedProductsByName() {
+    fun manual(id: Long, name: String) = SnackRow(
+      SnackPurchase(productId = id, quantity = 1, paise = 2000, at = noon), Product(id = id, name = name),
+    )
+    val s = spendSummary(emptyList(), emptyList(), listOf(manual(1, "Samosa"), manual(2, " samosa"), manual(3, "Tea")), d, d, ZoneOffset.UTC)
+    assertEquals("Samosa" to 2, s.topSnacks.first())
+  }
+
+  @Test fun emptyIsZero() {
+    val s = spendSummary(emptyList(), emptyList(), emptyList(), d, d, ZoneOffset.UTC)
+    assertEquals(0L, s.avgOutsideMealPaise); assertTrue(s.topDishes.isEmpty())
+  }
+}

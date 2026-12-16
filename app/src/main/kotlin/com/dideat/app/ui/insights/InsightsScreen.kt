@@ -1,0 +1,360 @@
+package com.dideat.app.ui.insights
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dideat.app.app
+import com.dideat.app.domain.MealType
+import com.dideat.app.domain.Range
+import com.dideat.app.domain.date
+import com.dideat.app.domain.formatMoney
+import com.dideat.app.ui.RankedList
+import com.dideat.app.ui.SectionCard
+import com.dideat.app.ui.SectionTitle
+import com.dideat.app.ui.StatTile
+import com.dideat.app.ui.dayLabel
+import com.dideat.app.ui.theme.LocalPalette
+import com.dideat.app.ui.theme.color
+import com.dideat.app.ui.theme.icon
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToLong
+
+private val WEEK = DateTimeFormatter.ofPattern("d MMM")
+
+@Composable
+fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
+  val app = LocalContext.current.app
+  val vm: InsightsViewModel = viewModel { InsightsViewModel(app.repository, app.settings.flow) }
+  val s by vm.state.collectAsStateWithLifecycle()
+  var mode by rememberSaveable { mutableStateOf<MealType?>(null) }
+  var open by remember { mutableStateOf<LocalDate?>(null) }
+
+  LazyColumn(
+    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    item { Text("Insights", style = MaterialTheme.typography.headlineLarge) }
+    if (s.loaded) {
+      item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
+      item { SkipSection(s) }
+      item { RangeRow(s.range, vm::setRange) }
+      item { SpendingSection(s) }
+      item { SnackSection(s) }
+    }
+  }
+
+  open?.let { day -> DaySheet(day, s, onDismiss = { open = null }, onEdit = { open = null; onOpenDay(day) }) }
+}
+
+@Composable
+private fun MealsSection(s: InsightsState, mode: MealType?, setMode: (MealType?) -> Unit, onTap: (LocalDate) -> Unit) {
+  SectionCard {
+    SectionTitle("Meals", subtitle = "The past year. Tap a day for details.")
+    Spacer(Modifier.height(12.dp))
+    val options = listOf<MealType?>(null) + MealType.entries
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+      options.forEachIndexed { i, m ->
+        SegmentedButton(
+          selected = mode == m,
+          onClick = { setMode(m) },
+          shape = SegmentedButtonDefaults.itemShape(i, options.size),
+          icon = {},
+          label = {
+            if (m == null) Text("All", maxLines = 1)
+            else Icon(m.icon, contentDescription = m.label, tint = if (mode == m) m.color else LocalContentColor.current)
+          },
+        )
+      }
+    }
+    Spacer(Modifier.height(16.dp))
+    Heatmap(s.byDay, s.today, mode, onTap)
+    Spacer(Modifier.height(12.dp))
+    HeatmapLegend(mode)
+  }
+}
+
+private fun breakdown(m: Map<MealType, Int>) =
+  MealType.entries.joinToString(" · ") { "${it.label.first()} ${m[it] ?: 0}" }
+
+@Composable
+private fun SkipSection(s: InsightsState) {
+  val p = LocalPalette.current
+  SectionCard {
+    SectionTitle("Skipped meals")
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      StatTile("This week", s.skipWeek.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipWeek))
+      StatTile("This month", s.skipMonth.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipMonth))
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      StatTile("All time", s.skipAll.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipAll))
+      StatTile(
+        "Full-day streak", s.streak.toLong(), p.home, Modifier.weight(1f),
+        sub = if (s.streak == 1) "day with all 3 eaten" else "days with all 3 eaten",
+      )
+    }
+    if (s.notLoggedMonth > 0) {
+      Spacer(Modifier.height(12.dp))
+      Text(
+        "${s.notLoggedMonth} meals this month aren't logged. They don't count as skipped.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun RangeRow(range: Range, onRange: (Range) -> Unit) {
+  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    Range.entries.forEachIndexed { i, r ->
+      SegmentedButton(
+        selected = range == r,
+        onClick = { onRange(r) },
+        shape = SegmentedButtonDefaults.itemShape(i, Range.entries.size),
+        label = { Text(r.label, maxLines = 1) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun SpendingSection(s: InsightsState) {
+  val p = LocalPalette.current
+  val spend = s.spend ?: return
+  val money = { v: Long -> formatMoney(v, s.symbol) }
+  val roundMoney = { v: Long -> formatMoney(v / 100 * 100, s.symbol) }
+  SectionCard {
+    SectionTitle("Spending", subtitle = s.range.label)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      StatTile("Eating out", spend.outsidePaise, p.outside, Modifier.weight(1f), roundMoney)
+      StatTile("Snacks", spend.snackPaise, p.snack, Modifier.weight(1f), roundMoney)
+    }
+    Spacer(Modifier.height(10.dp))
+    StatTile(
+      "Average outside meal", spend.avgOutsideMealPaise, p.lunch, Modifier.fillMaxWidth(), roundMoney,
+      sub = "Total ${money(spend.outsidePaise + spend.snackPaise)}",
+    )
+
+    Spacer(Modifier.height(20.dp))
+    Text("Weekly spend", style = MaterialTheme.typography.titleMedium)
+    BarChart(
+      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.outsidePaise.toFloat() to p.outside, it.snackPaise.toFloat() to p.snack)) },
+      description = "Weekly spend, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${money(it.outsidePaise + it.snackPaise)}" },
+      valueLabel = { roundMoney(it.toLong()) },
+      modifier = Modifier.padding(top = 8.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 4.dp)) {
+      LegendDot("Eating out", p.outside)
+      LegendDot("Snacks", p.snack)
+    }
+
+    Spacer(Modifier.height(20.dp))
+    Text("Home vs outside", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    SplitBar(spend.homeCount, spend.outsideCount)
+
+    Spacer(Modifier.height(20.dp))
+    Text("Top dishes", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    val topDish = spend.topDishes.firstOrNull()?.second ?: 1
+    RankedList(
+      spend.topDishes.map { it.first to "${it.second}×" }, "No outside meals with items yet.", p.lunch,
+      spend.topDishes.map { it.second / topDish.toFloat() },
+    )
+    Spacer(Modifier.height(20.dp))
+    Text("Top places", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    val topPlace = spend.topPlaces.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
+    RankedList(
+      spend.topPlaces.map { it.first to money(it.second) }, "Add a place to an outside meal to see it here.", p.outside,
+      spend.topPlaces.map { it.second / topPlace.toFloat() },
+    )
+  }
+}
+
+@Composable
+private fun SplitBar(home: Int, outside: Int) {
+  val p = LocalPalette.current
+  val total = home + outside
+  if (total == 0) {
+    Text("No meals eaten in this range yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    return
+  }
+  val homePct = (home * 100f / total).roundToLong()
+  Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$home at home, $outside outside, $homePct percent home" }) {
+    Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
+      if (home > 0) Box(Modifier.weight(home.toFloat()).fillMaxWidth().height(14.dp).background(p.home))
+      if (outside > 0) Box(Modifier.weight(outside.toFloat()).fillMaxWidth().height(14.dp).background(p.outside))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+      Text("Home $home · $homePct%", style = MaterialTheme.typography.labelLarge, color = p.home, modifier = Modifier.weight(1f))
+      Text("Outside $outside", style = MaterialTheme.typography.labelLarge, color = p.outside)
+    }
+  }
+}
+
+@Composable
+private fun SnackSection(s: InsightsState) {
+  val p = LocalPalette.current
+  val spend = s.spend ?: return
+  val n = s.nutrition ?: return
+  SectionCard {
+    SectionTitle("Snacks & sugar", subtitle = s.range.label)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      StatTile("Bought", spend.snackCount.toLong(), p.snack, Modifier.weight(1f))
+      StatTile("Sugar", n.sugarG.roundToLong(), p.sugarMedium, Modifier.weight(1f), { "$it g" })
+      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it" }, sub = "kcal")
+    }
+    if (n.partial) {
+      Spacer(Modifier.height(8.dp))
+      Text(
+        "Some snacks are missing pack size or nutrition, so these totals are a minimum.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+
+    Spacer(Modifier.height(20.dp))
+    Text("Sugar per week", style = MaterialTheme.typography.titleMedium)
+    BarChart(
+      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.sugarG.toFloat() to p.sugarMedium)) },
+      description = "Sugar per week, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${it.sugarG.roundToLong()} grams" },
+      valueLabel = { "${it.roundToLong()} g" },
+      limit = s.sugarLimitG.takeIf { it > 0 }?.toFloat(),
+      limitColor = p.sugarHigh,
+      modifier = Modifier.padding(top = 8.dp),
+    )
+    if (s.sugarLimitG == 0) {
+      Text(
+        "Set a weekly sugar limit in Settings to see it here.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+
+    Spacer(Modifier.height(20.dp))
+    Text("Calories per week", style = MaterialTheme.typography.titleMedium)
+    BarChart(
+      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.kcal.toFloat() to p.breakfast)) },
+      description = "Snack calories per week, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${it.kcal.roundToLong()} kcal" },
+      valueLabel = { "${it.roundToLong()} kcal" },
+      modifier = Modifier.padding(top = 8.dp),
+    )
+
+    Spacer(Modifier.height(20.dp))
+    Text("Top snacks", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    val top = spend.topSnacks.firstOrNull()?.second ?: 1
+    RankedList(spend.topSnacks.map { it.first to "${it.second}×" }, "No snacks in this range.", p.snack, spend.topSnacks.map { it.second / top.toFloat() })
+  }
+}
+
+@Composable
+private fun LegendDot(label: String, color: Color) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+    Spacer(Modifier.width(6.dp))
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DaySheet(day: LocalDate, s: InsightsState, onDismiss: () -> Unit, onEdit: () -> Unit) {
+  val statuses = s.byDay[day].orEmpty()
+  val items = s.items.filter { it.date == day.toEpochDay() }
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+      Text(dayLabel(day, s.today), style = MaterialTheme.typography.headlineSmall)
+      Spacer(Modifier.height(12.dp))
+      MealType.entries.forEach { type ->
+        val status = statuses[type]
+        val mealItems = items.filter { it.type == type }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.size(40.dp).clip(CircleShape).background(type.color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(type.icon, contentDescription = null, tint = type.color)
+          }
+          Spacer(Modifier.width(12.dp))
+          Column(Modifier.weight(1f)) {
+            Text(type.label, style = MaterialTheme.typography.titleMedium)
+            if (mealItems.isNotEmpty()) {
+              Text(
+                mealItems.joinToString { it.name } + " · " + formatMoney(mealItems.sumOf { it.paise }, s.symbol),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Box(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(status.color.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Text(status?.label ?: "Not logged", style = MaterialTheme.typography.labelLarge)
+          }
+        }
+      }
+      val daySnacks = s.snacks.filter { it.date() == day }
+      if (daySnacks.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text("Snacks", style = MaterialTheme.typography.titleMedium)
+        daySnacks.forEach { row ->
+          Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${row.product.name} ×${row.purchase.quantity}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(formatMoney(row.purchase.paise, s.symbol), style = MaterialTheme.typography.labelLarge)
+          }
+        }
+      }
+      Spacer(Modifier.height(16.dp))
+      Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Edit this day") }
+    }
+  }
+}
