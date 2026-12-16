@@ -61,4 +61,52 @@ class PeriodTest {
     assertEquals("month", dec.noun)
     assertEquals("week", Period.Week(LocalDate.of(2026, 12, 14)).noun)
   }
+
+  private fun d(y: Int, m: Int, day: Int) = LocalDate.of(y, m, day)
+  private val longAgo = d(2020, 1, 1)
+
+  @Test fun comparisonWindow_unfinishedMonth() {
+    assertEquals(d(2026, 11, 1)..d(2026, 11, 16), dec.comparisonWindow(today, longAgo))
+  }
+
+  @Test fun comparisonWindow_finishedMonth() {
+    assertEquals(d(2026, 10, 1)..d(2026, 10, 31), nov.comparisonWindow(today, longAgo))
+  }
+
+  @Test fun comparisonWindow_clampsToShorterMonth() {
+    val mar = Period.Month(YearMonth.of(2027, 3))
+    assertEquals(d(2027, 2, 1)..d(2027, 2, 28), mar.comparisonWindow(d(2027, 3, 31), longAgo))
+  }
+
+  @Test fun comparisonWindow_firstDayOfMonth() {
+    assertEquals(d(2026, 11, 1)..d(2026, 11, 1), dec.comparisonWindow(d(2026, 12, 1), longAgo))
+  }
+
+  @Test fun comparisonWindow_week() {
+    assertEquals(d(2026, 12, 7)..d(2026, 12, 9), Period.Week(d(2026, 12, 14)).comparisonWindow(today, longAgo))
+  }
+
+  @Test fun noComparisonBeforeFirstData() {
+    assertNull(dec.comparisonWindow(today, d(2026, 12, 3)))
+    assertNull(dec.comparisonWindow(today, null))
+    assertNull(Period.All.comparisonWindow(today, longAgo))
+  }
+
+  @Test fun percentChange_rounds() {
+    assertEquals(18, percentChange(118.0, 100.0))
+    assertEquals(-50, percentChange(50.0, 100.0))
+    assertNull(percentChange(5.0, 0.0))
+  }
+
+  @Test fun delta_textAndSpoken() {
+    val up = deltaOf(118.0, 100.0, "previous month")!!
+    assertEquals("▲ 18% vs previous month", up.text)
+    assertEquals("up 18 percent vs previous month", up.spoken)
+    assertFalse(up.improved)
+    assertTrue(deltaOf(50.0, 100.0, "previous week")!!.improved)
+    assertEquals("▼ 50% vs previous week", deltaOf(50.0, 100.0, "previous week")!!.text)
+    assertEquals("Same as previous month", deltaOf(100.0, 100.0, "previous month")!!.text)
+    assertNull(deltaOf(5.0, 0.0, "previous month"))
+    assertNull(deltaOf(5.0, null, "previous month"))
+  }
 }

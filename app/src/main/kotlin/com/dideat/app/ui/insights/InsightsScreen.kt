@@ -136,8 +136,8 @@ private fun SkipSection(s: InsightsState) {
     SectionTitle("Skipped meals")
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("This week", s.skipWeek.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipWeek))
-      StatTile("This month", s.skipMonth.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipMonth))
+      StatTile("This week", s.skipWeek.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipWeek), delta = s.skipWeekDelta)
+      StatTile("This month", s.skipMonth.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipMonth), delta = s.skipMonthDelta)
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -195,8 +195,8 @@ private fun SpendingSection(s: InsightsState) {
     SectionTitle("Spending", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Eating out", spend.outsidePaise, p.outside, Modifier.weight(1f), roundMoney)
-      StatTile("Snacks", spend.snackPaise, p.snack, Modifier.weight(1f), roundMoney)
+      StatTile("Eating out", spend.outsidePaise, p.outside, Modifier.weight(1f), roundMoney, delta = s.outsideDelta)
+      StatTile("Snacks", spend.snackPaise, p.snack, Modifier.weight(1f), roundMoney, delta = s.snackDelta)
     }
     Spacer(Modifier.height(10.dp))
     StatTile(
@@ -272,8 +272,8 @@ private fun SnackSection(s: InsightsState) {
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       StatTile("Bought", spend.snackCount.toLong(), p.snack, Modifier.weight(1f))
-      StatTile("Sugar", n.sugarG.roundToLong(), p.sugarMedium, Modifier.weight(1f), { "$it g" })
-      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it" }, sub = "kcal")
+      StatTile("Sugar", n.sugarG.roundToLong(), p.sugarMedium, Modifier.weight(1f), { "$it g" }, delta = s.sugarDelta)
+      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it" }, sub = "kcal", delta = s.kcalDelta)
     }
     if (n.partial) {
       Spacer(Modifier.height(8.dp))

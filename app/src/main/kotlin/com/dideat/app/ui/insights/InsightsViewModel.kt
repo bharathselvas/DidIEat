@@ -37,6 +37,12 @@ data class InsightsState(
   val spend: SpendSummary? = null,
   val nutrition: NutritionTotals? = null,
   val bars: List<WeekBar> = emptyList(),
+  val outsideDelta: Delta? = null,
+  val snackDelta: Delta? = null,
+  val sugarDelta: Delta? = null,
+  val kcalDelta: Delta? = null,
+  val skipWeekDelta: Delta? = null,
+  val skipMonthDelta: Delta? = null,
 )
 
 class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel() {
@@ -63,6 +69,22 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
     val week = currentPeriod(PeriodKind.WEEK, today).bounds(today, first)
     val month = currentPeriod(PeriodKind.MONTH, today).bounds(today, first)
     val all = Period.All.bounds(today, first)
+    val against = "previous ${p.noun}"
+    val spend = spendSummary(logs, items, snacks, range.start, range.endInclusive)
+    val nutrition = totals(snacks.filter { it.date() in range })
+    val prevWindow = p.comparisonWindow(today, first)
+    val prevSpend = prevWindow?.let { spendSummary(logs, items, snacks, it.start, it.endInclusive) }
+    val prevNutrition = prevWindow?.let { w -> totals(snacks.filter { it.date() in w }) }
+    fun skipDelta(kind: PeriodKind): Delta? {
+      val period = currentPeriod(kind, today)
+      val now = period.bounds(today, first)
+      val prev = period.comparisonWindow(today, first) ?: return null
+      return deltaOf(
+        skipCounts(meals, now.start, now.endInclusive).values.sum().toDouble(),
+        skipCounts(meals, prev.start, prev.endInclusive).values.sum().toDouble(),
+        "previous ${period.noun}",
+      )
+    }
     return InsightsState(
       loaded = true,
       today = today,
@@ -79,8 +101,15 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       streak = streak(meals, today),
       period = p,
       firstData = first,
-      spend = spendSummary(logs, items, snacks, range.start, range.endInclusive),
-      nutrition = totals(snacks.filter { it.date() in range }),
+      spend = spend,
+      nutrition = nutrition,
+      outsideDelta = deltaOf(spend.outsidePaise.toDouble(), prevSpend?.outsidePaise?.toDouble(), against),
+      snackDelta = deltaOf(spend.snackPaise.toDouble(), prevSpend?.snackPaise?.toDouble(), against),
+      // A partial total (a snack missing sugar or calories) would make the change meaningless.
+      sugarDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.sugarG, prevNutrition?.sugarG, against),
+      kcalDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.kcal, prevNutrition?.kcal, against),
+      skipWeekDelta = skipDelta(PeriodKind.WEEK),
+      skipMonthDelta = skipDelta(PeriodKind.MONTH),
       bars = weeklyBars(items, snacks, today, 8),
     )
   }

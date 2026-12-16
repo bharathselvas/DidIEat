@@ -8,6 +8,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -122,6 +123,46 @@ fun Period.canGoForward(today: LocalDate): Boolean {
   val start = next()?.first ?: return false
   return !start.isAfter(today)
 }
+
+/**
+ * The previous period's matching days: the same number of days from its start while [this] is
+ * still running (Dec 1–16 vs Nov 1–16), the whole previous period once [this] is over. Null for
+ * All time, or when the previous period ends before anything was logged.
+ */
+fun Period.comparisonWindow(today: LocalDate, firstData: LocalDate?): ClosedRange<LocalDate>? {
+  val prev = previous() ?: return null
+  val start = prev.first ?: return null
+  val prevEnd = prev.last ?: return null
+  val end = if (last!!.isAfter(today)) minOf(start.plusDays(ChronoUnit.DAYS.between(first, today)), prevEnd) else prevEnd
+  if (firstData == null || end.isBefore(firstData)) return null
+  return start..end
+}
+
+/** Whole-number percent change, or null when there is nothing to compare against. */
+fun percentChange(current: Double, previous: Double): Int? =
+  if (previous == 0.0) null else Math.round((current - previous) / previous * 100).toInt()
+
+/** A tile's change since the previous period. [goodWhenDown]: less spend, sugar or skipping is better. */
+data class Delta(val percent: Int, val against: String, val goodWhenDown: Boolean = true) {
+  val improved: Boolean get() = percent != 0 && (percent < 0) == goodWhenDown
+  val worsened: Boolean get() = percent != 0 && !improved
+  val text: String
+    get() = when {
+      percent > 0 -> "▲ $percent% vs $against"
+      percent < 0 -> "▼ ${-percent}% vs $against"
+      else -> "Same as $against"
+    }
+  val spoken: String
+    get() = when {
+      percent > 0 -> "up $percent percent vs $against"
+      percent < 0 -> "down ${-percent} percent vs $against"
+      else -> "same as $against"
+    }
+}
+
+/** Null when there's no previous value to compare with, or it was zero. */
+fun deltaOf(current: Double, previous: Double?, against: String, goodWhenDown: Boolean = true): Delta? =
+  previous?.let { percentChange(current, it) }?.let { Delta(it, against, goodWhenDown) }
 
 private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)

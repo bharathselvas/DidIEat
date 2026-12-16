@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dideat.app.domain.Delta
+import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.LocalReduceMotion
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -103,6 +106,7 @@ fun StatTile(
   modifier: Modifier = Modifier,
   format: (Long) -> String = { it.toString() },
   sub: String? = null,
+  delta: Delta? = null,
 ) {
   Column(
     modifier
@@ -119,6 +123,20 @@ fun StatTile(
     CountUpText(value, format, MaterialTheme.typography.headlineMedium)
     if (sub != null) {
       Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+    }
+    if (delta != null) {
+      val p = LocalPalette.current
+      Text(
+        delta.text,
+        Modifier.padding(top = 4.dp).semantics { contentDescription = delta.spoken },
+        style = MaterialTheme.typography.labelMedium,
+        color = when {
+          delta.improved -> p.home
+          delta.worsened -> p.outside
+          else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 2,
+      )
     }
   }
 }
