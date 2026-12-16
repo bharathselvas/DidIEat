@@ -36,7 +36,8 @@ data class InsightsState(
   val firstData: LocalDate? = null,
   val spend: SpendSummary? = null,
   val nutrition: NutritionTotals? = null,
-  val bars: List<WeekBar> = emptyList(),
+  val bars: List<PeriodBar> = emptyList(),
+  val monthBars: List<PeriodBar> = emptyList(),
   val outsideDelta: Delta? = null,
   val snackDelta: Delta? = null,
   val sugarDelta: Delta? = null,
@@ -111,6 +112,7 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       skipWeekDelta = skipDelta(PeriodKind.WEEK),
       skipMonthDelta = skipDelta(PeriodKind.MONTH),
       bars = weeklyBars(items, snacks, today, 8),
+      monthBars = monthlyBars(items, snacks, today, 12),
     )
   }
 }

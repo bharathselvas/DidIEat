@@ -48,8 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
+import com.dideat.app.domain.ChartScale
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.Period
+import com.dideat.app.domain.PeriodBar
 import com.dideat.app.domain.PeriodKind
 import com.dideat.app.domain.canGoBack
 import com.dideat.app.domain.canGoForward
@@ -72,6 +74,30 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val WEEK = DateTimeFormatter.ofPattern("d MMM")
+private val MONTH = DateTimeFormatter.ofPattern("MMM")
+
+/** What the charts show for each scale: their bars, bar labels and wording. */
+private class ChartView(val bars: List<PeriodBar>, val format: DateTimeFormatter, val per: String, val span: String)
+
+private fun InsightsState.chartView(scale: ChartScale) = when (scale) {
+  ChartScale.WEEKLY -> ChartView(bars, WEEK, "week", "last ${bars.size} weeks")
+  ChartScale.MONTHLY -> ChartView(monthBars, MONTH, "month", "last ${monthBars.size} months")
+}
+
+@Composable
+private fun ChartScaleRow(scale: ChartScale, onScale: (ChartScale) -> Unit) {
+  val options = listOf(ChartScale.WEEKLY to "Weekly", ChartScale.MONTHLY to "Monthly")
+  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    options.forEachIndexed { i, (value, label) ->
+      SegmentedButton(
+        selected = scale == value,
+        onClick = { onScale(value) },
+        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+        label = { Text(label, maxLines = 1) },
+      )
+    }
+  }
+}
 
 @Composable
 fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
@@ -79,6 +105,7 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
   val vm: InsightsViewModel = viewModel { InsightsViewModel(app.repository, app.settings.flow) }
   val s by vm.state.collectAsStateWithLifecycle()
   var mode by rememberSaveable { mutableStateOf<MealType?>(null) }
+  var scale by rememberSaveable { mutableStateOf(ChartScale.WEEKLY) }
   var open by remember { mutableStateOf<LocalDate?>(null) }
 
   LazyColumn(
@@ -91,8 +118,8 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
       item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
       item { SkipSection(s) }
       item { PeriodRow(s, vm::setKind, vm::previous, vm::next) }
-      item { SpendingSection(s) }
-      item { SnackSection(s) }
+      item { SpendingSection(s, scale) { scale = it } }
+      item { SnackSection(s, scale) { scale = it } }
     }
   }
 
@@ -186,7 +213,8 @@ private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: ()
 }
 
 @Composable
-private fun SpendingSection(s: InsightsState) {
+private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (ChartScale) -> Unit) {
+  val c = s.chartView(scale)
   val p = LocalPalette.current
   val spend = s.spend ?: return
   val money = { v: Long -> formatMoney(v, s.symbol) }
@@ -205,10 +233,11 @@ private fun SpendingSection(s: InsightsState) {
     )
 
     Spacer(Modifier.height(20.dp))
-    Text("Weekly spend", style = MaterialTheme.typography.titleMedium)
+    Text("Spend per ${c.per}", style = MaterialTheme.typography.titleMedium)
+    ChartScaleRow(scale, onScale)
     BarChart(
-      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.outsidePaise.toFloat() to p.outside, it.snackPaise.toFloat() to p.snack)) },
-      description = "Weekly spend, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${money(it.outsidePaise + it.snackPaise)}" },
+      bars = c.bars.map { Bar(it.start.format(c.format), listOf(it.outsidePaise.toFloat() to p.outside, it.snackPaise.toFloat() to p.snack)) },
+      description = "Spend per ${c.per}, ${c.span}: " + c.bars.joinToString { "${it.start.format(c.format)} ${money(it.outsidePaise + it.snackPaise)}" },
       valueLabel = { roundMoney(it.toLong()) },
       modifier = Modifier.padding(top = 8.dp),
     )
@@ -263,7 +292,8 @@ private fun SplitBar(home: Int, outside: Int) {
 }
 
 @Composable
-private fun SnackSection(s: InsightsState) {
+private fun SnackSection(s: InsightsState, scale: ChartScale, onScale: (ChartScale) -> Unit) {
+  val c = s.chartView(scale)
   val p = LocalPalette.current
   val spend = s.spend ?: return
   val n = s.nutrition ?: return
@@ -285,12 +315,14 @@ private fun SnackSection(s: InsightsState) {
     }
 
     Spacer(Modifier.height(20.dp))
-    Text("Sugar per week", style = MaterialTheme.typography.titleMedium)
+    Text("Sugar per ${c.per}", style = MaterialTheme.typography.titleMedium)
+    ChartScaleRow(scale, onScale)
     BarChart(
-      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.sugarG.toFloat() to p.sugarMedium)) },
-      description = "Sugar per week, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${it.sugarG.roundToLong()} grams" },
+      bars = c.bars.map { Bar(it.start.format(c.format), listOf(it.sugarG.toFloat() to p.sugarMedium)) },
+      description = "Sugar per ${c.per}, ${c.span}: " + c.bars.joinToString { "${it.start.format(c.format)} ${it.sugarG.roundToLong()} grams" },
       valueLabel = { "${it.roundToLong()} g" },
-      limit = s.sugarLimitG.takeIf { it > 0 }?.toFloat(),
+      // The limit is per week, so it only applies to weekly bars.
+      limit = s.sugarLimitG.takeIf { it > 0 && scale == ChartScale.WEEKLY }?.toFloat(),
       limitColor = p.sugarHigh,
       modifier = Modifier.padding(top = 8.dp),
     )
@@ -303,10 +335,10 @@ private fun SnackSection(s: InsightsState) {
     }
 
     Spacer(Modifier.height(20.dp))
-    Text("Calories per week", style = MaterialTheme.typography.titleMedium)
+    Text("Calories per ${c.per}", style = MaterialTheme.typography.titleMedium)
     BarChart(
-      bars = s.bars.map { Bar(it.start.format(WEEK), listOf(it.kcal.toFloat() to p.breakfast)) },
-      description = "Snack calories per week, last 8 weeks: " + s.bars.joinToString { "${it.start.format(WEEK)} ${it.kcal.roundToLong()} kcal" },
+      bars = c.bars.map { Bar(it.start.format(c.format), listOf(it.kcal.toFloat() to p.breakfast)) },
+      description = "Snack calories per ${c.per}, ${c.span}: " + c.bars.joinToString { "${it.start.format(c.format)} ${it.kcal.roundToLong()} kcal" },
       valueLabel = { "${it.roundToLong()} kcal" },
       modifier = Modifier.padding(top = 8.dp),
     )

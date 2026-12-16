@@ -36,7 +36,15 @@ fun greeting(now: LocalTime, logged: Set<MealType>): Pair<String, String> {
 
 fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-data class WeekBar(val start: LocalDate, val outsidePaise: Long, val snackPaise: Long, val sugarG: Double, val kcal: Double)
+/** One chart bar: a week (starting Monday) or a calendar month (starting the 1st). */
+data class PeriodBar(val start: LocalDate, val outsidePaise: Long, val snackPaise: Long, val sugarG: Double, val kcal: Double)
+
+enum class ChartScale { WEEKLY, MONTHLY }
+
+private fun bar(start: LocalDate, items: List<OutsideItem>, snacks: List<SnackRow>): PeriodBar {
+  val n = totals(snacks)
+  return PeriodBar(start, items.sumOf { it.paise }, snacks.sumOf { it.purchase.paise }, n.sugarG, n.kcal)
+}
 
 /** One bar per Monday-first week, oldest first, ending with the week of [today]. */
 fun weeklyBars(
@@ -45,15 +53,30 @@ fun weeklyBars(
   today: LocalDate,
   weeks: Int,
   zone: ZoneId = ZoneId.systemDefault(),
-): List<WeekBar> {
+): List<PeriodBar> {
   val last = today.weekStart()
   val itemsByWeek = items.groupBy { LocalDate.ofEpochDay(it.date).weekStart() }
   val snacksByWeek = snacks.groupBy { it.date(zone).weekStart() }
   return (weeks - 1 downTo 0).map { back ->
     val start = last.minusWeeks(back.toLong())
-    val s = snacksByWeek[start].orEmpty()
-    val n = totals(s)
-    WeekBar(start, itemsByWeek[start].orEmpty().sumOf { it.paise }, s.sumOf { it.purchase.paise }, n.sugarG, n.kcal)
+    bar(start, itemsByWeek[start].orEmpty(), snacksByWeek[start].orEmpty())
+  }
+}
+
+/** One bar per calendar month, oldest first, ending with the month of [today]. */
+fun monthlyBars(
+  items: List<OutsideItem>,
+  snacks: List<SnackRow>,
+  today: LocalDate,
+  months: Int,
+  zone: ZoneId = ZoneId.systemDefault(),
+): List<PeriodBar> {
+  val last = YearMonth.from(today)
+  val itemsByMonth = items.groupBy { YearMonth.from(LocalDate.ofEpochDay(it.date)) }
+  val snacksByMonth = snacks.groupBy { YearMonth.from(it.date(zone)) }
+  return (months - 1 downTo 0).map { back ->
+    val month = last.minusMonths(back.toLong())
+    bar(month.atDay(1), itemsByMonth[month].orEmpty(), snacksByMonth[month].orEmpty())
   }
 }
 

@@ -63,4 +63,18 @@ class NutritionSpendingTest {
     val s = spendSummary(emptyList(), emptyList(), emptyList(), d, d, ZoneOffset.UTC)
     assertEquals(0L, s.avgOutsideMealPaise); assertTrue(s.topDishes.isEmpty())
   }
+
+  @Test fun monthlyBars_groupsByCalendarMonth() {
+    fun item(date: LocalDate, paise: Long) = OutsideItem(date = date.toEpochDay(), type = LUNCH, name = "Dosa", paise = paise)
+    val oct15 = LocalDate.of(2026, 10, 15).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+    val bought = snack(1, 50.0, 10.0, 2000).let { it.copy(purchase = it.purchase.copy(at = oct15)) }
+    val bars = monthlyBars(
+      listOf(item(LocalDate.of(2026, 11, 30), 10000), item(LocalDate.of(2026, 12, 1), 5000)),
+      listOf(bought), LocalDate.of(2026, 12, 16), 3, ZoneOffset.UTC,
+    )
+    assertEquals(listOf(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1)), bars.map { it.start })
+    assertEquals(listOf(0L, 10000L, 5000L), bars.map { it.outsidePaise })
+    assertEquals(2000L, bars[0].snackPaise)
+    assertEquals(5.0, bars[0].sugarG, 1e-9)
+  }
 }
