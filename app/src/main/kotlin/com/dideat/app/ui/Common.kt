@@ -16,8 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,9 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dideat.app.ui.theme.LocalReduceMotion
@@ -133,6 +141,33 @@ fun RankedList(rows: List<Pair<String, String>>, empty: String, accent: Color, f
           Box(Modifier.fillMaxWidth(fractions.getOrElse(i) { 0f }.coerceIn(0.02f, 1f)).height(6.dp).clip(CircleShape).background(accent))
         }
       }
+    }
+  }
+}
+
+/** A ◀ label ▶ row for stepping through periods or years; [noun] names them for TalkBack ("Previous month"). */
+@Composable
+fun ArrowSwitcher(
+  label: String,
+  noun: String,
+  canBack: Boolean,
+  canForward: Boolean,
+  onBack: () -> Unit,
+  onForward: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onBack, enabled = canBack) {
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous $noun")
+    }
+    Text(
+      label,
+      Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+      style = MaterialTheme.typography.titleMedium,
+      textAlign = TextAlign.Center,
+    )
+    IconButton(onClick = onForward, enabled = canForward) {
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next $noun")
     }
   }
 }

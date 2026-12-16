@@ -32,30 +32,37 @@ data class InsightsState(
   val skipAll: Map<MealType, Int> = emptyMap(),
   val notLoggedMonth: Int = 0,
   val streak: Int = 0,
-  val range: Range = Range.MONTH,
+  val period: Period = Period.All,
+  val firstData: LocalDate? = null,
   val spend: SpendSummary? = null,
   val nutrition: NutritionTotals? = null,
   val bars: List<WeekBar> = emptyList(),
 )
 
 class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel() {
-  private val range = MutableStateFlow(Range.MONTH)
+  private val period = MutableStateFlow(currentPeriod(PeriodKind.MONTH, LocalDate.now()))
 
   val state: StateFlow<InsightsState> =
-    combine(repo.logs, repo.items, repo.snacks, settings, range) { logs, items, snacks, s, r ->
-      build(logs, items, snacks, s, r, LocalDate.now())
+    combine(repo.logs, repo.items, repo.snacks, settings, period) { logs, items, snacks, s, p ->
+      build(logs, items, snacks, s, p, LocalDate.now())
     }.flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 
-  fun setRange(r: Range) { range.value = r }
+  fun setKind(kind: PeriodKind) { period.value = currentPeriod(kind, LocalDate.now()) }
+
+  fun previous() { state.value.let { s -> if (s.period.canGoBack(s.firstData)) s.period.previous()?.let { period.value = it } } }
+
+  fun next() { state.value.let { s -> if (s.period.canGoForward(s.today)) s.period.next()?.let { period.value = it } } }
 
   private fun build(
-    logs: List<MealLog>, items: List<OutsideItem>, snacks: List<SnackRow>, s: Settings, r: Range, today: LocalDate,
+    logs: List<MealLog>, items: List<OutsideItem>, snacks: List<SnackRow>, s: Settings, p: Period, today: LocalDate,
   ): InsightsState {
     val meals = logs.map { it.toMeal() }
     val first = listOfNotNull(meals.minOfOrNull { it.date }, snacks.minOfOrNull { it.date() }).minOrNull()
-    val from = r.start(today, first)
-    val inRange = snacks.filter { it.date() in from..today }
+    val range = p.bounds(today, first)
+    val week = currentPeriod(PeriodKind.WEEK, today).bounds(today, first)
+    val month = currentPeriod(PeriodKind.MONTH, today).bounds(today, first)
+    val all = Period.All.bounds(today, first)
     return InsightsState(
       loaded = true,
       today = today,
@@ -65,14 +72,15 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       items = items,
       snacks = snacks,
       byDay = meals.groupBy { it.date }.mapValues { (_, v) -> v.associate { it.type to it.status } },
-      skipWeek = skipCounts(meals, Range.WEEK.start(today, first), today),
-      skipMonth = skipCounts(meals, Range.MONTH.start(today, first), today),
-      skipAll = skipCounts(meals, Range.ALL.start(today, first), today),
-      notLoggedMonth = notLoggedCounts(meals, Range.MONTH.start(today, first), today).values.sum(),
+      skipWeek = skipCounts(meals, week.start, week.endInclusive),
+      skipMonth = skipCounts(meals, month.start, month.endInclusive),
+      skipAll = skipCounts(meals, all.start, all.endInclusive),
+      notLoggedMonth = notLoggedCounts(meals, month.start, month.endInclusive).values.sum(),
       streak = streak(meals, today),
-      range = r,
-      spend = spendSummary(logs, items, snacks, from, today),
-      nutrition = totals(inRange),
+      period = p,
+      firstData = first,
+      spend = spendSummary(logs, items, snacks, range.start, range.endInclusive),
+      nutrition = totals(snacks.filter { it.date() in range }),
       bars = weeklyBars(items, snacks, today, 8),
     )
   }

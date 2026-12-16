@@ -49,9 +49,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
 import com.dideat.app.domain.MealType
-import com.dideat.app.domain.Range
+import com.dideat.app.domain.Period
+import com.dideat.app.domain.PeriodKind
+import com.dideat.app.domain.canGoBack
+import com.dideat.app.domain.canGoForward
 import com.dideat.app.domain.date
 import com.dideat.app.domain.formatMoney
+import com.dideat.app.domain.kind
+import com.dideat.app.domain.label
+import com.dideat.app.domain.noun
+import com.dideat.app.ui.ArrowSwitcher
 import com.dideat.app.ui.RankedList
 import com.dideat.app.ui.SectionCard
 import com.dideat.app.ui.SectionTitle
@@ -60,9 +67,9 @@ import com.dideat.app.ui.dayLabel
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.color
 import com.dideat.app.ui.theme.icon
+import kotlin.math.roundToLong
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToLong
 
 private val WEEK = DateTimeFormatter.ofPattern("d MMM")
 
@@ -83,7 +90,7 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
     if (s.loaded) {
       item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
       item { SkipSection(s) }
-      item { RangeRow(s.range, vm::setRange) }
+      item { PeriodRow(s, vm::setKind, vm::previous, vm::next) }
       item { SpendingSection(s) }
       item { SnackSection(s) }
     }
@@ -152,14 +159,27 @@ private fun SkipSection(s: InsightsState) {
 }
 
 @Composable
-private fun RangeRow(range: Range, onRange: (Range) -> Unit) {
-  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    Range.entries.forEachIndexed { i, r ->
-      SegmentedButton(
-        selected = range == r,
-        onClick = { onRange(r) },
-        shape = SegmentedButtonDefaults.itemShape(i, Range.entries.size),
-        label = { Text(r.label, maxLines = 1) },
+private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit) {
+  val kinds = listOf(PeriodKind.WEEK to "Week", PeriodKind.MONTH to "Month", PeriodKind.ALL to "All time")
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+      kinds.forEachIndexed { i, (kind, label) ->
+        SegmentedButton(
+          selected = s.period.kind == kind,
+          onClick = { onKind(kind) },
+          shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
+          label = { Text(label, maxLines = 1) },
+        )
+      }
+    }
+    if (s.period != Period.All) {
+      ArrowSwitcher(
+        label = s.period.label(),
+        noun = s.period.noun,
+        canBack = s.period.canGoBack(s.firstData),
+        canForward = s.period.canGoForward(s.today),
+        onBack = onBack,
+        onForward = onForward,
       )
     }
   }
@@ -172,7 +192,7 @@ private fun SpendingSection(s: InsightsState) {
   val money = { v: Long -> formatMoney(v, s.symbol) }
   val roundMoney = { v: Long -> formatMoney(v / 100 * 100, s.symbol) }
   SectionCard {
-    SectionTitle("Spending", subtitle = s.range.label)
+    SectionTitle("Spending", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       StatTile("Eating out", spend.outsidePaise, p.outside, Modifier.weight(1f), roundMoney)
@@ -226,7 +246,7 @@ private fun SplitBar(home: Int, outside: Int) {
   val p = LocalPalette.current
   val total = home + outside
   if (total == 0) {
-    Text("No meals eaten in this range yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("No meals eaten in this period yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     return
   }
   val homePct = (home * 100f / total).roundToLong()
@@ -248,7 +268,7 @@ private fun SnackSection(s: InsightsState) {
   val spend = s.spend ?: return
   val n = s.nutrition ?: return
   SectionCard {
-    SectionTitle("Snacks & sugar", subtitle = s.range.label)
+    SectionTitle("Snacks & sugar", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       StatTile("Bought", spend.snackCount.toLong(), p.snack, Modifier.weight(1f))
@@ -295,7 +315,7 @@ private fun SnackSection(s: InsightsState) {
     Text("Top snacks", style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
     val top = spend.topSnacks.firstOrNull()?.second ?: 1
-    RankedList(spend.topSnacks.map { it.first to "${it.second}×" }, "No snacks in this range.", p.snack, spend.topSnacks.map { it.second / top.toFloat() })
+    RankedList(spend.topSnacks.map { it.first to "${it.second}×" }, "No snacks in this period.", p.snack, spend.topSnacks.map { it.second / top.toFloat() })
   }
 }
 

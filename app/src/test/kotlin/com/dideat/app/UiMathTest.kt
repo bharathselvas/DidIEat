@@ -43,13 +43,6 @@ class UiMathTest {
     assertEquals(0L, bars.first().outsidePaise)
   }
 
-  @Test fun range_startDates() {
-    assertEquals(LocalDate.of(2026, 3, 2), Range.WEEK.start(today, null))
-    assertEquals(LocalDate.of(2026, 3, 1), Range.MONTH.start(today, null))
-    assertEquals(LocalDate.of(2025, 1, 5), Range.ALL.start(today, LocalDate.of(2025, 1, 5)))
-    assertEquals(today, Range.ALL.start(today, null))
-  }
-
   @Test fun sugarBadge_thresholdsPer100g() {
     assertEquals(SugarLevel.LOW, sugarLevel(4.9))
     assertEquals(SugarLevel.MEDIUM, sugarLevel(5.0))

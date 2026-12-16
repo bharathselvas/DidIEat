@@ -5,8 +5,11 @@ import com.dideat.app.data.SnackRow
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /** Headline and a one-line nudge for the Today screen. */
 fun greeting(now: LocalTime, logged: Set<MealType>): Pair<String, String> {
@@ -53,15 +56,89 @@ fun weeklyBars(
   }
 }
 
-enum class Range(val label: String) {
-  WEEK("This week"), MONTH("This month"), ALL("All time");
+enum class PeriodKind { WEEK, MONTH, ALL }
 
-  fun start(today: LocalDate, firstData: LocalDate?): LocalDate = when (this) {
-    WEEK -> today.weekStart()
-    MONTH -> today.withDayOfMonth(1)
-    ALL -> firstData?.takeIf { it.isBefore(today) } ?: today
-  }
+/** What the Spending and Snacks sections show: one week, one calendar month, or everything. */
+sealed interface Period {
+  /** [start] is always a Monday. */
+  data class Week(val start: LocalDate) : Period
+  data class Month(val month: YearMonth) : Period
+  data object All : Period
 }
+
+fun currentPeriod(kind: PeriodKind, today: LocalDate): Period = when (kind) {
+  PeriodKind.WEEK -> Period.Week(today.weekStart())
+  PeriodKind.MONTH -> Period.Month(YearMonth.from(today))
+  PeriodKind.ALL -> Period.All
+}
+
+val Period.kind: PeriodKind
+  get() = when (this) {
+    is Period.Week -> PeriodKind.WEEK
+    is Period.Month -> PeriodKind.MONTH
+    Period.All -> PeriodKind.ALL
+  }
+
+private val Period.first: LocalDate?
+  get() = when (this) {
+    is Period.Week -> start
+    is Period.Month -> month.atDay(1)
+    Period.All -> null
+  }
+
+private val Period.last: LocalDate?
+  get() = when (this) {
+    is Period.Week -> start.plusDays(6)
+    is Period.Month -> month.atEndOfMonth()
+    Period.All -> null
+  }
+
+/** The days covered, never past [today]. All time starts at the first logged day. */
+fun Period.bounds(today: LocalDate, firstData: LocalDate?): ClosedRange<LocalDate> {
+  val from = first ?: firstData?.takeIf { it.isBefore(today) } ?: today
+  val to = last?.let { minOf(it, today) } ?: today
+  return from..to
+}
+
+fun Period.previous(): Period? = when (this) {
+  is Period.Week -> Period.Week(start.minusWeeks(1))
+  is Period.Month -> Period.Month(month.minusMonths(1))
+  Period.All -> null
+}
+
+fun Period.next(): Period? = when (this) {
+  is Period.Week -> Period.Week(start.plusWeeks(1))
+  is Period.Month -> Period.Month(month.plusMonths(1))
+  Period.All -> null
+}
+
+/** Only back to the period holding the first log; there is nothing to see before it. */
+fun Period.canGoBack(firstData: LocalDate?): Boolean {
+  val end = previous()?.last ?: return false
+  return firstData != null && !end.isBefore(firstData)
+}
+
+fun Period.canGoForward(today: LocalDate): Boolean {
+  val start = next()?.first ?: return false
+  return !start.isAfter(today)
+}
+
+private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+
+fun Period.label(): String = when (this) {
+  is Period.Week -> "${start.format(DAY_MONTH)} – ${start.plusDays(6).format(DAY_MONTH)}"
+  is Period.Month -> month.format(MONTH_YEAR)
+  Period.All -> "All time"
+}
+
+/** "week" or "month", for phrases like "vs previous month"; empty for All time. */
+val Period.noun: String
+  get() = when (this) {
+    is Period.Week -> "week"
+    is Period.Month -> "month"
+    Period.All -> ""
+  }
 
 enum class SugarLevel { LOW, MEDIUM, HIGH }
 
