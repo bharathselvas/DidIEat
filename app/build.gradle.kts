@@ -25,6 +25,9 @@ android {
 
 kotlin { jvmToolchain(17) }
 
+// Room writes each schema version here, so future migrations can be tested against it.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
   implementation(platform(libs.compose.bom))
   androidTestImplementation(platform(libs.compose.bom))
