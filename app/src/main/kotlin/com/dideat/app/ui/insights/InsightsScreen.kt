@@ -57,6 +57,9 @@ import com.dideat.app.domain.canGoBack
 import com.dideat.app.domain.canGoForward
 import com.dideat.app.domain.date
 import com.dideat.app.domain.formatMoney
+import com.dideat.app.domain.heatmapWeeks
+import com.dideat.app.domain.heatmapYear
+import com.dideat.app.domain.heatmapYears
 import com.dideat.app.domain.kind
 import com.dideat.app.domain.label
 import com.dideat.app.domain.noun
@@ -129,8 +132,22 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
 @Composable
 private fun MealsSection(s: InsightsState, mode: MealType?, setMode: (MealType?) -> Unit, onTap: (LocalDate) -> Unit) {
   SectionCard {
-    SectionTitle("Meals", subtitle = "The past year. Tap a day for details.")
-    Spacer(Modifier.height(12.dp))
+    // null = the past 12 months; otherwise a calendar year, so every year of history stays viewable.
+    var year by rememberSaveable { mutableStateOf<Int?>(null) }
+    val views = remember(s.firstData, s.today) { listOf<Int?>(null) + heatmapYears(s.firstData, s.today) }
+    val at = views.indexOf(year).coerceAtLeast(0)
+    val weeks = remember(year, s.today) { year?.let { heatmapYear(it, s.today) } ?: heatmapWeeks(s.today, 53) }
+    SectionTitle("Meals", subtitle = "${year ?: "The past year"}. Tap a day for details.")
+    // Older years are to the right of "Past 12 months" in the list, so ◀ steps back in time.
+    ArrowSwitcher(
+      label = year?.toString() ?: "Past 12 months",
+      noun = "year",
+      canBack = at < views.lastIndex,
+      canForward = at > 0,
+      onBack = { year = views[at + 1] },
+      onForward = { year = views[at - 1] },
+    )
+    Spacer(Modifier.height(4.dp))
     val options = listOf<MealType?>(null) + MealType.entries
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
       options.forEachIndexed { i, m ->
@@ -147,7 +164,7 @@ private fun MealsSection(s: InsightsState, mode: MealType?, setMode: (MealType?)
       }
     }
     Spacer(Modifier.height(16.dp))
-    Heatmap(s.byDay, s.today, mode, onTap)
+    Heatmap(s.byDay, s.today, weeks, mode, onTap, scrollToEnd = year == null || year == s.today.year)
     Spacer(Modifier.height(12.dp))
     HeatmapLegend(mode)
   }

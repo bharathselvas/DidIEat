@@ -41,7 +41,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.dideat.app.domain.MealStatus
 import com.dideat.app.domain.MealType
-import com.dideat.app.domain.heatmapWeeks
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.LocalReduceMotion
 import com.dideat.app.ui.theme.Palette
@@ -60,16 +59,17 @@ private val MONTH = DateTimeFormatter.ofPattern("MMM")
 fun Heatmap(
   byDay: Map<LocalDate, Map<MealType, MealStatus>>,
   today: LocalDate,
+  weeks: List<List<LocalDate?>>,
   mode: HeatMode,
   onTap: (LocalDate) -> Unit,
+  scrollToEnd: Boolean = true,
 ) {
-  val weeks = remember(today) { heatmapWeeks(today, 53) }
   val palette = LocalPalette.current
   val surface = MaterialTheme.colorScheme.surfaceContainerLow
   val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
   val measurer = rememberTextMeasurer()
   val scroll = rememberScrollState()
-  LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+  LaunchedEffect(weeks, scroll.maxValue) { scroll.scrollTo(if (scrollToEnd) scroll.maxValue else 0) }
   val reduce = LocalReduceMotion.current
   val summary = remember(byDay, mode) { describe(byDay, mode) }
 

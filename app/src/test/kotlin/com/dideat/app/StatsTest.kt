@@ -6,6 +6,7 @@ import com.dideat.app.domain.MealType.*
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StatsTest {
@@ -51,5 +52,27 @@ class StatsTest {
     assertEquals(true, w.all { it.size == 7 })
     assertEquals(today, w.last()[2]); assertNull(w.last()[3])
     assertEquals(java.time.DayOfWeek.MONDAY, w.first()[0]!!.dayOfWeek)
+  }
+
+  @Test fun heatmapYear_2026() {
+    val today = LocalDate.of(2026, 12, 16)
+    val weeks = heatmapYear(2026, today)
+    assertEquals(listOf(null, null, null, LocalDate.of(2026, 1, 1)), weeks.first().take(4))
+    assertEquals(LocalDate.of(2026, 12, 16), weeks.flatten().filterNotNull().last())
+    assertEquals(53, weeks.size) // through the week holding Dec 31, future days left empty
+    assertTrue(weeks.last().all { it == null })
+  }
+
+  @Test fun heatmapYear_pastYearIsFull() {
+    val days = heatmapYear(2025, LocalDate.of(2026, 12, 16)).flatten().filterNotNull()
+    assertEquals(LocalDate.of(2025, 1, 1), days.first())
+    assertEquals(LocalDate.of(2025, 12, 31), days.last())
+    assertEquals(365, days.size)
+  }
+
+  @Test fun heatmapYears_range() {
+    val today = LocalDate.of(2026, 12, 16)
+    assertEquals(listOf(2026, 2025, 2024), heatmapYears(LocalDate.of(2024, 6, 1), today))
+    assertEquals(listOf(2026), heatmapYears(null, today))
   }
 }

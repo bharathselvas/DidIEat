@@ -48,3 +48,18 @@ fun heatmapWeeks(today: LocalDate, weeks: Int): List<List<LocalDate?>> {
     (0L..6L).map { monday.plusDays(it).takeUnless { d -> d.isAfter(today) } }
   }
 }
+
+/** Monday-first week columns covering calendar [year]; days outside it, or after [today], are null. */
+fun heatmapYear(year: Int, today: LocalDate): List<List<LocalDate?>> {
+  val jan1 = LocalDate.of(year, 1, 1)
+  val dec31 = LocalDate.of(year, 12, 31)
+  val firstMonday = jan1.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+  val lastMonday = dec31.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+  return generateSequence(firstMonday) { it.plusWeeks(1) }.takeWhile { !it.isAfter(lastMonday) }.map { monday ->
+    (0L..6L).map { monday.plusDays(it).takeIf { d -> d.year == year && !d.isAfter(today) } }
+  }.toList()
+}
+
+/** Calendar years that can hold logs, newest first. */
+fun heatmapYears(firstData: LocalDate?, today: LocalDate): List<Int> =
+  (today.year downTo minOf(firstData?.year ?: today.year, today.year)).toList()
