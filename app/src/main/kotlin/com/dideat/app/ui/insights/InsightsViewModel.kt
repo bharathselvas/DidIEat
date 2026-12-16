@@ -46,6 +46,7 @@ data class InsightsState(
   val skipMonthDelta: Delta? = null,
   val patterns: Patterns? = null,
   val budget: Budget? = null,
+  val highlights: List<Highlight> = emptyList(),
 )
 
 class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel() {
@@ -88,6 +89,19 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
         "previous ${period.noun}",
       )
     }
+    val spent = spend.outsidePaise + spend.snackPaise
+    val budget = (p as? Period.Month)?.let {
+      val ahead = if (it == currentPeriod(PeriodKind.MONTH, today)) forecast(spent, today) else null
+      Budget(s.budgetPaise, spent, ahead).takeIf { b -> b.limitPaise > 0 || b.forecastPaise != null }
+    }
+    val patterns = patternWindow(today, first)?.let { w ->
+      Patterns(
+        skips = skipsByWeekday(meals, w.start, w.endInclusive),
+        occurrences = weekdayOccurrences(w.start, w.endInclusive),
+        spend = spendByWeekday(items, snacks, w.start, w.endInclusive),
+      )
+    }
+    val sugar = sugarWeeks(snacks, range, s.sugarLimitG)
     return InsightsState(
       loaded = true,
       today = today,
@@ -113,18 +127,25 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       kcalDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.kcal, prevNutrition?.kcal, against),
       skipWeekDelta = skipDelta(PeriodKind.WEEK),
       skipMonthDelta = skipDelta(PeriodKind.MONTH),
-      budget = (p as? Period.Month)?.let {
-        val spent = spend.outsidePaise + spend.snackPaise
-        val ahead = if (it == currentPeriod(PeriodKind.MONTH, today)) forecast(spent, today) else null
-        Budget(s.budgetPaise, spent, ahead).takeIf { b -> b.limitPaise > 0 || b.forecastPaise != null }
-      },
-      patterns = patternWindow(today, first)?.let { w ->
-        Patterns(
-          skips = skipsByWeekday(meals, w.start, w.endInclusive),
-          occurrences = weekdayOccurrences(w.start, w.endInclusive),
-          spend = spendByWeekday(items, snacks, w.start, w.endInclusive),
-        )
-      },
+      budget = budget,
+      patterns = patterns,
+      highlights = highlights(
+        HighlightInput(
+          noun = p.noun,
+          budget = budget,
+          skipsNow = skipCounts(meals, range.start, range.endInclusive).values.sum(),
+          skipsUsual = usualSkips(meals, p, first),
+          spendNow = spent,
+          spendPrev = prevSpend?.let { it.outsidePaise + it.snackPaise },
+          sugarWeeksOver = sugar.first,
+          sugarWeeks = sugar.second,
+          pattern = patterns?.skips?.entries
+            ?.mapNotNull { (meal, days) -> peakWeekday(days)?.let { Triple(meal, it, days[it]) } }
+            ?.maxByOrNull { it.third }?.let { it.first to it.second },
+          streak = streak(meals, today),
+          money = { formatMoney(it / 100 * 100, s.symbol) },
+        ),
+      ),
       bars = weeklyBars(items, snacks, today, 8),
       monthBars = monthlyBars(items, snacks, today, 12),
     )

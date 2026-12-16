@@ -52,11 +52,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
 import com.dideat.app.domain.Budget
 import com.dideat.app.domain.ChartScale
+import com.dideat.app.domain.Highlight
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.Patterns
 import com.dideat.app.domain.Period
 import com.dideat.app.domain.PeriodBar
 import com.dideat.app.domain.PeriodKind
+import com.dideat.app.domain.Tone
 import com.dideat.app.domain.canGoBack
 import com.dideat.app.domain.canGoForward
 import com.dideat.app.domain.date
@@ -127,6 +129,7 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
   ) {
     item { Text("Insights", style = MaterialTheme.typography.headlineLarge) }
     if (s.loaded) {
+      if (s.highlights.isNotEmpty()) item { HighlightsCard(s.highlights, s.period.label()) }
       item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
       item { SkipSection(s) }
       s.patterns?.let { item { PatternsSection(it, s.symbol) } }
@@ -305,6 +308,28 @@ private fun BudgetCard(b: Budget, money: (Long) -> String) {
       )
     } else {
       Text("Set a monthly budget in Settings to track it here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun HighlightsCard(items: List<Highlight>, period: String) {
+  val p = LocalPalette.current
+  SectionCard {
+    SectionTitle("Highlights", subtitle = period)
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      items.forEach { h ->
+        Row(verticalAlignment = Alignment.Top) {
+          val tone = when (h.tone) {
+            Tone.GOOD -> p.home
+            Tone.WARN -> p.outside
+            Tone.INFO -> p.dinner
+          }
+          Box(Modifier.padding(top = 7.dp).size(10.dp).clip(CircleShape).background(tone))
+          Spacer(Modifier.width(12.dp))
+          Text(h.text, style = MaterialTheme.typography.bodyLarge)
+        }
+      }
     }
   }
 }
