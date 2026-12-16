@@ -55,3 +55,15 @@ fun spendSummary(
     outsideCount = meals.count { it.status == MealStatus.OUTSIDE },
   )
 }
+
+/** This month's spend at the pace so far; null for the first two days, when the pace means little. */
+fun forecast(spentPaise: Long, today: LocalDate): Long? {
+  if (today.dayOfMonth < 3) return null
+  return Math.round(spentPaise.toDouble() / today.dayOfMonth * today.lengthOfMonth())
+}
+
+/** A month's food spend (outside meals and snacks) against the user's budget; [limitPaise] 0 means none set. */
+data class Budget(val limitPaise: Long, val spentPaise: Long, val forecastPaise: Long?) {
+  val leftPaise: Long get() = limitPaise - spentPaise
+  val fraction: Float get() = if (limitPaise <= 0) 0f else spentPaise.toFloat() / limitPaise
+}

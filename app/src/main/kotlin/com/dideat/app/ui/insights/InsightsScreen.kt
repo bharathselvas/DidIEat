@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
+import com.dideat.app.domain.Budget
 import com.dideat.app.domain.ChartScale
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.Patterns
@@ -271,6 +273,42 @@ private fun PatternsSection(pt: Patterns, symbol: String) {
   }
 }
 
+/** Where the month is heading and, with a budget set, how much of it is left. */
+@Composable
+private fun BudgetCard(b: Budget, money: (Long) -> String) {
+  val p = LocalPalette.current
+  val over = b.limitPaise > 0 && b.leftPaise < 0
+  val accent = if (over) p.outside else p.home
+  Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(accent.copy(alpha = 0.14f)).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Text("Budget", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val headline = when {
+      b.forecastPaise != null -> "On track for ${money(b.forecastPaise)}"
+      else -> "Spent ${money(b.spentPaise)} of ${money(b.limitPaise)}"
+    }
+    Text(headline, style = MaterialTheme.typography.titleLarge)
+    if (b.limitPaise > 0) {
+      LinearProgressIndicator(
+        progress = { b.fraction.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+        color = accent,
+        trackColor = accent.copy(alpha = 0.2f),
+        drawStopIndicator = {},
+      )
+      val left = if (over) "${money(-b.leftPaise)} over" else "${money(b.leftPaise)} left"
+      Text(
+        "$left · ${money(b.limitPaise)} budget",
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (over) p.outside else MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    } else {
+      Text("Set a monthly budget in Settings to track it here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
 @Composable
 private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit) {
   val kinds = listOf(PeriodKind.WEEK to "Week", PeriodKind.MONTH to "Month", PeriodKind.ALL to "All time")
@@ -317,6 +355,10 @@ private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (Chart
       "Average outside meal", spend.avgOutsideMealPaise, p.lunch, Modifier.fillMaxWidth(), roundMoney,
       sub = "Total ${money(spend.outsidePaise + spend.snackPaise)}",
     )
+    s.budget?.let {
+      Spacer(Modifier.height(10.dp))
+      BudgetCard(it, money)
+    }
 
     Spacer(Modifier.height(20.dp))
     Text("Spend per ${c.per}", style = MaterialTheme.typography.titleMedium)

@@ -1,8 +1,8 @@
 package com.dideat.app.ui.settings
 
 import android.app.Application
-import android.net.Uri
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,6 +73,8 @@ import com.dideat.app.data.Repository
 import com.dideat.app.data.Settings
 import com.dideat.app.data.SettingsStore
 import com.dideat.app.domain.MealType
+import com.dideat.app.domain.parsePaise
+import com.dideat.app.domain.plainAmount
 import com.dideat.app.reminder.Reminders
 import com.dideat.app.ui.SectionCard
 import com.dideat.app.ui.SectionTitle
@@ -102,6 +104,8 @@ class SettingsViewModel(private val context: Application, private val repo: Repo
 
   fun setSymbol(s: String) = viewModelScope.launch { store.setSymbol(s) }
   fun setSugarLimit(g: Int) = viewModelScope.launch { store.setSugarLimit(g) }
+
+  fun setBudget(paise: Long) = viewModelScope.launch { store.setBudget(paise) }
   fun forgetFood(name: String) = viewModelScope.launch { repo.forgetFood(name) }
   fun forgetPlace(name: String) = viewModelScope.launch { repo.forgetPlace(name) }
 
@@ -239,6 +243,29 @@ fun SettingsScreen(padding: PaddingValues) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
+          )
+        }
+      }
+
+      item {
+        SectionCard {
+          SectionTitle("Monthly food budget", subtitle = "Optional. Outside meals and snacks together.")
+          Spacer(Modifier.height(8.dp))
+          var text by remember(s.loaded) { mutableStateOf(s.settings.budgetPaise.takeIf { it > 0 }?.let(::plainAmount).orEmpty()) }
+          val valid = text.isBlank() || parsePaise(text) != null
+          OutlinedTextField(
+            text,
+            { v ->
+              text = v.take(10)
+              if (text.isBlank()) vm.setBudget(0) else parsePaise(text)?.let(vm::setBudget)
+            },
+            label = { Text("Budget per month") },
+            prefix = { Text(s.settings.symbol) },
+            isError = !valid,
+            supportingText = { Text(if (valid) "Insights shows how much is left, and where the month is heading." else "Enter an amount like 5000") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
           )
         }
       }

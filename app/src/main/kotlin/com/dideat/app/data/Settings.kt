@@ -15,6 +15,8 @@ data class Settings(
   val symbol: String = "₹",
   /** Grams of sugar per week; 0 means no limit. */
   val sugarLimitG: Int = 0,
+  /** Monthly food budget (outside meals and snacks together); 0 means none. */
+  val budgetPaise: Long = 0,
 )
 
 private fun defaultTime(type: MealType) = when (type) {
@@ -28,6 +30,7 @@ private fun onKey(t: MealType) = booleanPreferencesKey("${t.name}_on")
 private fun minuteKey(t: MealType) = intPreferencesKey("${t.name}_minute")
 private val SYMBOL = stringPreferencesKey("symbol")
 private val SUGAR = intPreferencesKey("sugar_limit")
+private val BUDGET = longPreferencesKey("budget_paise")
 
 class SettingsStore(private val context: Context) {
   val flow: Flow<Settings> = context.store.data.map { p ->
@@ -38,6 +41,7 @@ class SettingsStore(private val context: Context) {
       },
       symbol = p[SYMBOL] ?: base.symbol,
       sugarLimitG = p[SUGAR] ?: 0,
+      budgetPaise = p[BUDGET] ?: 0,
     )
   }
 
@@ -51,4 +55,6 @@ class SettingsStore(private val context: Context) {
   suspend fun setSymbol(symbol: String) { context.store.edit { it[SYMBOL] = symbol } }
 
   suspend fun setSugarLimit(grams: Int) { context.store.edit { it[SUGAR] = grams } }
+
+  suspend fun setBudget(paise: Long) { context.store.edit { it[BUDGET] = paise } }
 }

@@ -77,4 +77,20 @@ class NutritionSpendingTest {
     assertEquals(2000L, bars[0].snackPaise)
     assertEquals(5.0, bars[0].sugarG, 1e-9)
   }
+
+  @Test fun forecast_nullBeforeDay3() {
+    assertNull(forecast(5000, LocalDate.of(2026, 12, 2)))
+  }
+
+  @Test fun forecast_scalesToMonth() {
+    assertEquals(310000L, forecast(160000, LocalDate.of(2026, 12, 16)))
+    assertEquals(0L, forecast(0, LocalDate.of(2026, 12, 16)))
+  }
+
+  @Test fun budget_leftAndOver() {
+    assertEquals(120000L, Budget(500000, 380000, null).leftPaise)
+    assertEquals(-30000L, Budget(500000, 530000, null).leftPaise)
+    assertEquals(1.06f, Budget(500000, 530000, null).fraction, 1e-6f)
+    assertEquals(0f, Budget(0, 530000, null).fraction, 1e-6f)
+  }
 }
