@@ -72,6 +72,7 @@ import com.dideat.app.data.Reminder
 import com.dideat.app.data.Repository
 import com.dideat.app.data.Settings
 import com.dideat.app.data.SettingsStore
+import com.dideat.app.data.toBackup
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.parsePaise
 import com.dideat.app.domain.plainAmount
@@ -87,6 +88,7 @@ import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,13 +112,15 @@ class SettingsViewModel(private val context: Application, private val repo: Repo
   fun forgetPlace(name: String) = viewModelScope.launch { repo.forgetPlace(name) }
 
   suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
-    val json = repo.exportJson()
+    val json = repo.exportJson(store.flow.first().toBackup())
     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
   }
 
   suspend fun import(uri: Uri) = withContext(Dispatchers.IO) {
     val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-    repo.importJson(text)
+    val settings = repo.importJson(text)
+    settings?.let { store.restore(it); Reminders.schedule(context) }
+    settings != null
   }
 }
 
@@ -315,7 +319,7 @@ fun SettingsScreen(padding: PaddingValues) {
         TextButton(onClick = {
           pendingImport = null
           scope.launch {
-            val msg = runCatching { vm.import(uri) }.fold({ "Backup restored." }, { "That file isn't a valid backup. Nothing changed." })
+            val msg = runCatching { vm.import(uri) }.fold({ withSettings -> if (withSettings) "Backup restored, settings included." else "Backup restored." }, { "That file isn't a valid backup. Nothing changed." })
             snackbar.showSnackbar(msg)
           }
         }) { Text("Replace") }

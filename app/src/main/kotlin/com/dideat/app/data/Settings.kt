@@ -32,6 +32,26 @@ private val SYMBOL = stringPreferencesKey("symbol")
 private val SUGAR = intPreferencesKey("sugar_limit")
 private val BUDGET = longPreferencesKey("budget_paise")
 
+fun Settings.toBackup() = BackupSettings(
+  reminders = reminders.mapValues { (_, r) -> BackupReminder(r.enabled, r.time.hour * 60 + r.time.minute) },
+  symbol = symbol,
+  sugarLimitG = sugarLimitG,
+  budgetPaise = budgetPaise,
+)
+
+/** Meals missing from an older file keep their default reminder. */
+fun BackupSettings.toSettings(): Settings {
+  val base = Settings()
+  return base.copy(
+    reminders = base.reminders.mapValues { (t, d) ->
+      reminders[t]?.let { Reminder(it.enabled, LocalTime.of(it.minuteOfDay / 60 % 24, it.minuteOfDay % 60)) } ?: d
+    },
+    symbol = symbol,
+    sugarLimitG = sugarLimitG,
+    budgetPaise = budgetPaise,
+  )
+}
+
 class SettingsStore(private val context: Context) {
   val flow: Flow<Settings> = context.store.data.map { p ->
     val base = Settings()
@@ -57,4 +77,18 @@ class SettingsStore(private val context: Context) {
   suspend fun setSugarLimit(grams: Int) { context.store.edit { it[SUGAR] = grams } }
 
   suspend fun setBudget(paise: Long) { context.store.edit { it[BUDGET] = paise } }
+
+  /** Applies restored settings in one write. */
+  suspend fun restore(backup: BackupSettings) {
+    val s = backup.toSettings()
+    context.store.edit { p ->
+      s.reminders.forEach { (t, r) ->
+        p[onKey(t)] = r.enabled
+        p[minuteKey(t)] = r.time.hour * 60 + r.time.minute
+      }
+      p[SYMBOL] = s.symbol
+      p[SUGAR] = s.sugarLimitG
+      p[BUDGET] = s.budgetPaise
+    }
+  }
 }

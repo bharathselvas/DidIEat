@@ -91,19 +91,24 @@ class Repository(private val db: Db) {
 
   suspend fun deleteSnack(id: Long) = dao.deleteSnack(id)
 
-  suspend fun exportJson(): String = db.withTransaction {
+  /** Everything in the database, plus [settings] (kept in DataStore, so the caller passes them in). */
+  suspend fun exportJson(settings: BackupSettings?): String = db.withTransaction {
     Json.encodeToString(
       BackupData.serializer(),
       BackupData(
-        1, logs.first(), items.first(), dao.allFoods(), dao.allPlaces(), dao.allProducts(), dao.allSnacks(),
+        BACKUP_VERSION, logs.first(), items.first(), dao.allFoods(), dao.allPlaces(), dao.allProducts(), dao.allSnacks(),
+        settings,
       ),
     )
   }
 
-  /** Parses and validates everything before touching the database; a failed insert rolls back. */
-  suspend fun importJson(json: String) {
+  /**
+   * Parses and validates everything before touching the database; a failed insert rolls back.
+   * Returns the file's settings for the caller to apply, or null for a version 1 file.
+   */
+  suspend fun importJson(json: String): BackupSettings? {
     val data = Json.decodeFromString(BackupData.serializer(), json)
-    require(data.version == 1) { "Unsupported backup version ${data.version}" }
+    require(data.version in 1..BACKUP_VERSION) { "Unsupported backup version ${data.version}" }
     db.withTransaction {
       wipe()
       dao.insertLogs(data.logs)
@@ -113,6 +118,7 @@ class Repository(private val db: Db) {
       dao.insertProducts(data.products)
       dao.insertSnacks(data.snacks)
     }
+    return data.settings
   }
 
   suspend fun wipe() = db.withTransaction {

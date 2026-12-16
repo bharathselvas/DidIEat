@@ -27,7 +27,7 @@ class BackupTest {
 
   @Test fun exportWipeImportRestores() = runBlocking {
     seed()
-    val json = repo.exportJson()
+    val json = repo.exportJson(null)
     repo.wipe()
     assertTrue(repo.logs.first().isEmpty())
     repo.importJson(json)
@@ -42,5 +42,19 @@ class BackupTest {
       assertTrue(bad, runCatching { repo.importJson(bad) }.isFailure)
     }
     assertEquals(1, repo.logs.first().size)
+  }
+
+  @Test fun exportIncludesSettings() = runBlocking {
+    seed()
+    val settings = Settings(symbol = "$", sugarLimitG = 120, budgetPaise = 400000).toBackup()
+    assertEquals(settings, repo.importJson(repo.exportJson(settings)))
+    assertEquals("Dosa", repo.items.first().single().name)
+  }
+
+  @Test fun v1ImportKeepsSettings() = runBlocking {
+    seed()
+    val v1 = """{"version":1,"logs":[],"items":[],"foods":[],"places":[],"products":[],"snacks":[]}"""
+    assertNull(repo.importJson(v1))
+    assertTrue(repo.items.first().isEmpty())
   }
 }
