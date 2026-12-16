@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -57,10 +58,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -68,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
+import com.dideat.app.backup.AutoBackup
+import com.dideat.app.data.AutoBackupState
 import com.dideat.app.data.Reminder
 import com.dideat.app.data.Repository
 import com.dideat.app.data.Settings
@@ -79,10 +85,13 @@ import com.dideat.app.domain.plainAmount
 import com.dideat.app.reminder.Reminders
 import com.dideat.app.ui.SectionCard
 import com.dideat.app.ui.SectionTitle
+import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.color
 import com.dideat.app.ui.theme.icon
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +117,28 @@ class SettingsViewModel(private val context: Application, private val repo: Repo
   fun setSugarLimit(g: Int) = viewModelScope.launch { store.setSugarLimit(g) }
 
   fun setBudget(paise: Long) = viewModelScope.launch { store.setBudget(paise) }
+
+  /** Keeps access to the picked folder across restarts, then backs up weekly (and once now). */
+  fun enableAutoBackup(folder: Uri) = viewModelScope.launch {
+    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    context.contentResolver.takePersistableUriPermission(folder, flags)
+    store.flow.first().autoBackup.folder?.takeIf { it != folder.toString() }?.let { release(it.toUri()) }
+    store.setAutoBackup(true, folder.toString())
+    AutoBackup.schedule(context)
+  }
+
+  fun disableAutoBackup() = viewModelScope.launch {
+    AutoBackup.cancel(context)
+    store.flow.first().autoBackup.folder?.let { release(it.toUri()) }
+    store.setAutoBackup(false, null)
+  }
+
+  private fun release(folder: Uri) = runCatching {
+    context.contentResolver.releasePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+  }
+
+  /** The picked folder's name, e.g. "Download", for the status line. */
+  fun folderName(folder: String): String? = runCatching { DocumentFile.fromTreeUri(context, folder.toUri())?.name }.getOrNull()
   fun forgetFood(name: String) = viewModelScope.launch { repo.forgetFood(name) }
   fun forgetPlace(name: String) = viewModelScope.launch { repo.forgetPlace(name) }
 
@@ -146,6 +177,7 @@ fun SettingsScreen(padding: PaddingValues) {
     }
   }
   val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pendingImport = uri }
+  val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::enableAutoBackup) }
 
   Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -276,7 +308,7 @@ fun SettingsScreen(padding: PaddingValues) {
 
       item {
         SectionCard {
-          SectionTitle("Backup", subtitle = "Your data lives only on this phone. Export it now and then.")
+          SectionTitle("Backup", subtitle = "Your data lives on this phone. Weekly auto-backup saves a copy to a folder you choose.")
           Spacer(Modifier.height(12.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
@@ -296,6 +328,12 @@ fun SettingsScreen(padding: PaddingValues) {
               Text("Import")
             }
           }
+          AutoBackupRow(
+            state = s.settings.autoBackup,
+            folderName = s.settings.autoBackup.folder?.let(vm::folderName),
+            onEnable = { folderPicker.launch(null) },
+            onDisable = vm::disableAutoBackup,
+          )
         }
       }
 
@@ -361,4 +399,42 @@ private fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (Local
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     text = { Column(horizontalAlignment = Alignment.CenterHorizontally) { TimePicker(state) } },
   )
+}
+
+private val LAST_BACKUP = DateTimeFormatter.ofPattern("d MMM")
+
+@Composable
+private fun AutoBackupRow(state: AutoBackupState, folderName: String?, onEnable: () -> Unit, onDisable: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp)
+      .toggleable(value = state.enabled, role = Role.Switch, onValueChange = { if (it) onEnable() else onDisable() }),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text("Weekly auto-backup", style = MaterialTheme.typography.bodyLarge)
+      if (!state.enabled) {
+        Text(
+          "Keeps the last 4 weekly copies. Android won't allow the Download folder itself, so pick or create a folder such as Documents/Did I Eat.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      } else {
+        val status = when {
+          state.failed -> "Couldn't back up. Pick the folder again."
+          state.lastAt == 0L -> "Waiting for the first backup"
+          else -> "Last backup: " + Instant.ofEpochMilli(state.lastAt).atZone(ZoneId.systemDefault()).format(LAST_BACKUP) +
+            (folderName?.let { " · $it" } ?: "")
+        }
+        Text(
+          status,
+          style = MaterialTheme.typography.bodySmall,
+          color = if (state.failed) LocalPalette.current.outside else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Switch(checked = state.enabled, onCheckedChange = null)
+  }
+  if (state.enabled && state.failed) {
+    TextButton(onClick = onEnable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pick folder") }
+  }
 }

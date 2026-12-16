@@ -44,6 +44,8 @@ dependencies {
   implementation(libs.room.ktx)
   ksp(libs.room.compiler)
   implementation(libs.datastore)
+  implementation(libs.work.runtime)
+  implementation(libs.documentfile)
   implementation(libs.camera.camera2)
   implementation(libs.camera.lifecycle)
   implementation(libs.camera.view)

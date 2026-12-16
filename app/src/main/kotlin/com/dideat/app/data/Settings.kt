@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.map
 
 data class Reminder(val enabled: Boolean, val time: LocalTime)
 
+/** Weekly backup to a folder the user picked ([folder] is its tree URI); [failed] means the last run couldn't write. */
+data class AutoBackupState(val enabled: Boolean = false, val folder: String? = null, val lastAt: Long = 0, val failed: Boolean = false)
+
 data class Settings(
   val reminders: Map<MealType, Reminder> = MealType.entries.associateWith { Reminder(true, defaultTime(it)) },
   val symbol: String = "₹",
@@ -17,6 +20,7 @@ data class Settings(
   val sugarLimitG: Int = 0,
   /** Monthly food budget (outside meals and snacks together); 0 means none. */
   val budgetPaise: Long = 0,
+  val autoBackup: AutoBackupState = AutoBackupState(),
 )
 
 private fun defaultTime(type: MealType) = when (type) {
@@ -31,6 +35,10 @@ private fun minuteKey(t: MealType) = intPreferencesKey("${t.name}_minute")
 private val SYMBOL = stringPreferencesKey("symbol")
 private val SUGAR = intPreferencesKey("sugar_limit")
 private val BUDGET = longPreferencesKey("budget_paise")
+private val AUTO_ON = booleanPreferencesKey("auto_backup")
+private val AUTO_FOLDER = stringPreferencesKey("auto_backup_folder")
+private val AUTO_LAST = longPreferencesKey("auto_backup_last")
+private val AUTO_FAILED = booleanPreferencesKey("auto_backup_failed")
 
 fun Settings.toBackup() = BackupSettings(
   reminders = reminders.mapValues { (_, r) -> BackupReminder(r.enabled, r.time.hour * 60 + r.time.minute) },
@@ -62,6 +70,7 @@ class SettingsStore(private val context: Context) {
       symbol = p[SYMBOL] ?: base.symbol,
       sugarLimitG = p[SUGAR] ?: 0,
       budgetPaise = p[BUDGET] ?: 0,
+      autoBackup = AutoBackupState(p[AUTO_ON] ?: false, p[AUTO_FOLDER], p[AUTO_LAST] ?: 0, p[AUTO_FAILED] ?: false),
     )
   }
 
@@ -77,6 +86,21 @@ class SettingsStore(private val context: Context) {
   suspend fun setSugarLimit(grams: Int) { context.store.edit { it[SUGAR] = grams } }
 
   suspend fun setBudget(paise: Long) { context.store.edit { it[BUDGET] = paise } }
+
+  suspend fun setAutoBackup(enabled: Boolean, folder: String?) {
+    context.store.edit {
+      it[AUTO_ON] = enabled
+      if (folder == null) it.remove(AUTO_FOLDER) else it[AUTO_FOLDER] = folder
+      it[AUTO_FAILED] = false
+    }
+  }
+
+  suspend fun recordAutoBackup(ok: Boolean, at: Long) {
+    context.store.edit {
+      it[AUTO_FAILED] = !ok
+      if (ok) it[AUTO_LAST] = at
+    }
+  }
 
   /** Applies restored settings in one write. */
   suspend fun restore(backup: BackupSettings) {
