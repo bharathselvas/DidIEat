@@ -44,6 +44,7 @@ data class InsightsState(
   val kcalDelta: Delta? = null,
   val skipWeekDelta: Delta? = null,
   val skipMonthDelta: Delta? = null,
+  val patterns: Patterns? = null,
 )
 
 class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel() {
@@ -111,6 +112,13 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       kcalDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.kcal, prevNutrition?.kcal, against),
       skipWeekDelta = skipDelta(PeriodKind.WEEK),
       skipMonthDelta = skipDelta(PeriodKind.MONTH),
+      patterns = patternWindow(today, first)?.let { w ->
+        Patterns(
+          skips = skipsByWeekday(meals, w.start, w.endInclusive),
+          occurrences = weekdayOccurrences(w.start, w.endInclusive),
+          spend = spendByWeekday(items, snacks, w.start, w.endInclusive),
+        )
+      },
       bars = weeklyBars(items, snacks, today, 8),
       monthBars = monthlyBars(items, snacks, today, 12),
     )

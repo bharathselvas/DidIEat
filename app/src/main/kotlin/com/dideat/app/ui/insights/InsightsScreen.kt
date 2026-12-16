@@ -44,12 +44,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
 import com.dideat.app.domain.ChartScale
 import com.dideat.app.domain.MealType
+import com.dideat.app.domain.Patterns
 import com.dideat.app.domain.Period
 import com.dideat.app.domain.PeriodBar
 import com.dideat.app.domain.PeriodKind
@@ -63,6 +65,7 @@ import com.dideat.app.domain.heatmapYears
 import com.dideat.app.domain.kind
 import com.dideat.app.domain.label
 import com.dideat.app.domain.noun
+import com.dideat.app.domain.peakWeekday
 import com.dideat.app.ui.ArrowSwitcher
 import com.dideat.app.ui.RankedList
 import com.dideat.app.ui.SectionCard
@@ -72,9 +75,13 @@ import com.dideat.app.ui.dayLabel
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.color
 import com.dideat.app.ui.theme.icon
+import com.dideat.app.ui.theme.onColor
 import kotlin.math.roundToLong
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 private val WEEK = DateTimeFormatter.ofPattern("d MMM")
 private val MONTH = DateTimeFormatter.ofPattern("MMM")
@@ -120,6 +127,7 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
     if (s.loaded) {
       item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
       item { SkipSection(s) }
+      s.patterns?.let { item { PatternsSection(it, s.symbol) } }
       item { PeriodRow(s, vm::setKind, vm::previous, vm::next) }
       item { SpendingSection(s, scale) { scale = it } }
       item { SnackSection(s, scale) { scale = it } }
@@ -197,6 +205,67 @@ private fun SkipSection(s: InsightsState) {
         "${s.notLoggedMonth} meals this month aren't logged. They don't count as skipped.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+private val WEEKDAYS = DayOfWeek.entries.map { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+
+@Composable
+private fun PatternsSection(pt: Patterns, symbol: String) {
+  val p = LocalPalette.current
+  val max = pt.skips.values.maxOf { it.max() }.coerceAtLeast(1)
+  val described = MealType.entries.flatMap { m ->
+    pt.skips.getValue(m).withIndex().filter { it.value > 0 }.map { "${m.label} ${WEEKDAYS[it.index]} ${it.value}" }
+  }
+  SectionCard {
+    SectionTitle("Patterns", subtitle = "Last 12 weeks")
+    Spacer(Modifier.height(12.dp))
+    Text("Skips by weekday", style = MaterialTheme.typography.titleMedium)
+    Column(
+      Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {
+        contentDescription = if (described.isEmpty()) "No skipped meals in the last 12 weeks" else "Skips by weekday: " + described.joinToString()
+      },
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Spacer(Modifier.width(28.dp))
+        WEEKDAYS.forEach {
+          Text(it.take(1), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      MealType.entries.forEach { m ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Icon(m.icon, contentDescription = null, tint = m.color, modifier = Modifier.width(28.dp).height(20.dp))
+          pt.skips.getValue(m).forEach { n ->
+            Box(
+              Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
+                .background(if (n == 0) MaterialTheme.colorScheme.surfaceContainerHighest else p.skipped.copy(alpha = 0.25f + 0.75f * n / max)),
+              contentAlignment = Alignment.Center,
+            ) {
+              if (n > 0) Text("$n", style = MaterialTheme.typography.labelMedium, color = if (n * 2 > max) p.skipped.onColor() else MaterialTheme.colorScheme.onSurface)
+            }
+          }
+        }
+      }
+    }
+    val peaks = MealType.entries.mapNotNull { m -> peakWeekday(pt.skips.getValue(m))?.let { m to it } }
+    peaks.forEach { (m, day) ->
+      Text(
+        "${m.label}: mostly skipped on ${WEEKDAYS[day]}s (${pt.skips.getValue(m)[day]} of ${pt.occurrences[day]})",
+        Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    }
+    if (pt.spend.any { it > 0 }) {
+      Spacer(Modifier.height(20.dp))
+      Text("Average spend by weekday", style = MaterialTheme.typography.titleMedium)
+      BarChart(
+        bars = pt.spend.mapIndexed { i, v -> Bar(WEEKDAYS[i].take(3), listOf(v.toFloat() to p.outside)) },
+        description = "Average spend by weekday: " + pt.spend.mapIndexed { i, v -> "${WEEKDAYS[i]} ${formatMoney(v, symbol)}" }.joinToString(),
+        valueLabel = { formatMoney(it.toLong() / 100 * 100, symbol) },
+        modifier = Modifier.padding(top = 8.dp),
       )
     }
   }
