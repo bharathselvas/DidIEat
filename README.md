@@ -1,5 +1,7 @@
 # Did I Eat?
 
+[![Build](https://github.com/bharathselvas/DidIEat/actions/workflows/build.yml/badge.svg)](https://github.com/bharathselvas/DidIEat/actions/workflows/build.yml)
+
 **A simple Android app that answers one question: did you actually eat today?**
 
 Tap once for each meal (at home, outside, or skipped), and the app keeps track for you. Over time it shows you which meals you tend to skip, how much you spend eating out, and how much sugar comes from snacks.
@@ -142,6 +144,9 @@ Yes.
 **Does it work offline?**
 Yes. Everything works offline except looking up a new snack online.
 
+**What changed in each version?**
+See the [changelog](CHANGELOG.md).
+
 **Is it on the Play Store?**
 Not yet. Download the APK from the [Releases page](https://github.com/bharathselvas/DidIEat/releases/latest).
 
@@ -165,3 +170,16 @@ cd DidIEat
 ```
 
 Open the folder in Android Studio to run it on a phone or emulator.
+
+### Releasing a new version
+
+1. In `app/build.gradle.kts`, raise `versionCode` by 1 and set the new `versionName` (for example `1.1`). Android won't install an update whose `versionCode` isn't higher.
+2. Add the changes to `CHANGELOG.md`.
+3. Build the signed APK with `./gradlew assembleRelease`. The signing key is read from `~/.gradle/gradle.properties`, never from the repo.
+4. Tag and publish: `git tag v1.1 && git push origin v1.1`, then `gh release create v1.1 DidIEat-v1.1.apk`.
+
+---
+
+## License
+
+[MIT](LICENSE). Free to use, change and share.
