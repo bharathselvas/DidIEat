@@ -16,6 +16,27 @@ android {
     versionName = "1.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
+  // The release key and its passwords live outside the repo, in ~/.gradle/gradle.properties.
+  // Without them the release build is left unsigned instead of failing.
+  val storeFile = providers.gradleProperty("DIDEAT_STORE_FILE").orNull
+  signingConfigs {
+    if (storeFile != null) {
+      create("release") {
+        this.storeFile = file(storeFile)
+        storePassword = providers.gradleProperty("DIDEAT_STORE_PASSWORD").get()
+        keyAlias = providers.gradleProperty("DIDEAT_KEY_ALIAS").get()
+        keyPassword = providers.gradleProperty("DIDEAT_KEY_PASSWORD").get()
+      }
+    }
+  }
+  buildTypes {
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+      if (storeFile != null) signingConfig = signingConfigs.getByName("release")
+    }
+  }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
