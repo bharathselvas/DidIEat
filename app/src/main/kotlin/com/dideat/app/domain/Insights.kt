@@ -4,35 +4,12 @@ import com.dideat.app.data.OutsideItem
 import com.dideat.app.data.SnackRow
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-
-/** Headline and a one-line nudge for the Today screen. */
-fun greeting(now: LocalTime, logged: Set<MealType>): Pair<String, String> {
-  val hello = when {
-    now.hour < 12 -> "Good morning"
-    now.hour < 17 -> "Good afternoon"
-    else -> "Good evening"
-  }
-  val current = when {
-    now.hour < 11 -> MealType.BREAKFAST
-    now.hour < 16 -> MealType.LUNCH
-    else -> MealType.DINNER
-  }
-  val missed = MealType.entries.filter { it < current && it !in logged }
-  val line = when {
-    logged.containsAll(MealType.entries) -> "All three logged. Nice."
-    current !in logged -> "${current.label} time?"
-    missed.isNotEmpty() -> "Did you have ${missed.first().label.lowercase()}?"
-    else -> "${MealType.entries.first { it !in logged }.label} is next."
-  }
-  return hello to line
-}
 
 fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 

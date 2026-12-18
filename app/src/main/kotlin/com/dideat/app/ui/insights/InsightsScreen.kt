@@ -25,6 +25,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,6 +81,7 @@ import com.dideat.app.domain.kind
 import com.dideat.app.domain.label
 import com.dideat.app.domain.noun
 import com.dideat.app.domain.peakWeekday
+import com.dideat.app.ui.AppScreen
 import com.dideat.app.ui.ArrowSwitcher
 import com.dideat.app.ui.RankedList
 import com.dideat.app.ui.SectionCard
@@ -133,12 +137,12 @@ fun InsightsScreen(
   var open by remember { mutableStateOf<LocalDate?>(null) }
   var picking by remember { mutableStateOf(false) }
 
+  AppScreen("Insights") { m ->
   LazyColumn(
-    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    m,
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    item { Text("Insights", style = MaterialTheme.typography.headlineLarge) }
     if (s.loaded) {
       // One picker drives every section below it, except the meal calendar and Patterns, which have their own spans.
       item { PeriodRow(s, vm::setKind, vm::previous, vm::next, onChoose = { picking = true }) }
@@ -151,6 +155,7 @@ fun InsightsScreen(
       item { SpendingSection(s, scale, { scale = it }, onDay = { open = it }) }
       item { SnackSection(s, scale) { scale = it } }
     }
+  }
   }
 
   if (picking && s.period != Period.All) {
@@ -211,9 +216,9 @@ private fun SkipSection(s: InsightsState) {
     SectionTitle("Skipped meals", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Skipped", s.skips.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skips), delta = s.skipsDelta)
+      StatTile("Skipped", s.skips.values.sum().toLong(), Modifier.weight(1f), sub = breakdown(s.skips), delta = s.skipsDelta)
       StatTile(
-        "Full-day streak", s.streak.toLong(), p.home, Modifier.weight(1f),
+        "Full-day streak", s.streak.toLong(), Modifier.weight(1f),
         sub = if (s.streak == 1) "day with all 3 eaten" else "days with all 3 eaten",
       )
     }
@@ -313,7 +318,7 @@ private fun BudgetCard(b: Budget, money: (Long) -> String) {
   val over = b.limitPaise > 0 && b.leftPaise < 0
   val accent = if (over) p.outside else p.home
   Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(accent.copy(alpha = 0.14f)).padding(16.dp),
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     Text("Budget", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -321,7 +326,7 @@ private fun BudgetCard(b: Budget, money: (Long) -> String) {
       b.forecastPaise != null -> "On track for ${money(b.forecastPaise)}"
       else -> "Spent ${money(b.spentPaise)} of ${money(b.limitPaise)}"
     }
-    Text(headline, style = MaterialTheme.typography.titleLarge)
+    Text(headline, style = MaterialTheme.typography.titleMedium)
     if (b.limitPaise > 0) {
       LinearProgressIndicator(
         progress = { b.fraction.coerceIn(0f, 1f) },
@@ -350,12 +355,12 @@ private fun HighlightsCard(items: List<Highlight>, period: String) {
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       items.forEach { h ->
         Row(verticalAlignment = Alignment.Top) {
-          val tone = when (h.tone) {
-            Tone.GOOD -> p.home
-            Tone.WARN -> p.outside
-            Tone.INFO -> p.dinner
+          val (icon, tint) = when (h.tone) {
+            Tone.GOOD -> Icons.Outlined.CheckCircle to p.home
+            Tone.WARN -> Icons.Outlined.ErrorOutline to p.outside
+            Tone.INFO -> Icons.Outlined.Info to MaterialTheme.colorScheme.onSurfaceVariant
           }
-          Box(Modifier.padding(top = 7.dp).size(10.dp).clip(CircleShape).background(tone))
+          Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
           Spacer(Modifier.width(12.dp))
           Text(h.text, style = MaterialTheme.typography.bodyLarge)
         }
@@ -405,12 +410,12 @@ private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (Chart
     SectionTitle("Spending", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Eating out", spend.outsidePaise, p.outside, Modifier.weight(1f), roundMoney, delta = s.outsideDelta)
-      StatTile("Snacks", spend.snackPaise, p.snack, Modifier.weight(1f), roundMoney, delta = s.snackDelta)
+      StatTile("Eating out", spend.outsidePaise, Modifier.weight(1f), roundMoney, delta = s.outsideDelta)
+      StatTile("Snacks", spend.snackPaise, Modifier.weight(1f), roundMoney, delta = s.snackDelta)
     }
     Spacer(Modifier.height(10.dp))
     StatTile(
-      "Average outside meal", spend.avgOutsideMealPaise, p.lunch, Modifier.fillMaxWidth(), roundMoney,
+      "Average outside meal", spend.avgOutsideMealPaise, Modifier.fillMaxWidth(), roundMoney,
       sub = "Total ${money(spend.outsidePaise + spend.snackPaise)}",
     )
     s.budget?.let {
@@ -502,8 +507,8 @@ private fun SnackSection(s: InsightsState, scale: ChartScale, onScale: (ChartSca
     Spacer(Modifier.height(12.dp))
     // Two tiles a row: three left labels and "vs previous month" cut off on narrow phones.
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Sugar", n.sugarG.roundToLong(), p.sugarMedium, Modifier.weight(1f), { "$it g" }, delta = s.sugarDelta)
-      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it kcal" }, delta = s.kcalDelta)
+      StatTile("Sugar", n.sugarG.roundToLong(), Modifier.weight(1f), { "$it g" }, delta = s.sugarDelta)
+      StatTile("Calories", n.kcal.roundToLong(), Modifier.weight(1f), { "$it kcal" }, delta = s.kcalDelta)
     }
     if (n.partial) {
       Spacer(Modifier.height(8.dp))
@@ -573,17 +578,16 @@ private val MONTH_NAME = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
 /** The single priciest day in the period; tap to see what it was. */
 @Composable
 private fun BigDayCard(d: BigDay, today: LocalDate, money: (Long) -> String, onClick: () -> Unit) {
-  val p = LocalPalette.current
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(24.dp),
-    color = p.outside.copy(alpha = 0.14f),
+    shape = MaterialTheme.shapes.small,
+    color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Biggest spend day", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("${dayLabel(d.date, today)} · ${money(d.totalPaise)}", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${dayLabel(d.date, today)} · ${money(d.totalPaise)}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
           d.topMeal?.let { "${it.label} ${money(d.topMealPaise)}" } ?: "Snacks only",
           style = MaterialTheme.typography.bodyMedium,
@@ -633,12 +637,12 @@ private fun YearReviewCard(y: YearReview, symbol: String) {
     SectionTitle("${y.year} in review", subtitle = if (y.soFar) "Up to today" else null)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Home", y.home.toLong(), p.home, Modifier.weight(1f))
-      StatTile("Outside", y.outside.toLong(), p.outside, Modifier.weight(1f))
-      StatTile("Skipped", y.skipped.toLong(), p.skipped, Modifier.weight(1f))
+      StatTile("Home", y.home.toLong(), Modifier.weight(1f))
+      StatTile("Outside", y.outside.toLong(), Modifier.weight(1f))
+      StatTile("Skipped", y.skipped.toLong(), Modifier.weight(1f))
     }
     Spacer(Modifier.height(10.dp))
-    StatTile("Spent on food", y.spendPaise, p.snack, Modifier.fillMaxWidth(), money)
+    StatTile("Spent on food", y.spendPaise, Modifier.fillMaxWidth(), money)
     val facts = listOfNotNull(
       y.topDish?.let { "Top dish" to it },
       y.topPlace?.let { "Top place" to it },
@@ -682,16 +686,14 @@ private fun DaySheet(day: LocalDate, s: InsightsState, onDismiss: () -> Unit, on
   val items = s.items.filter { it.date == day.toEpochDay() }
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(dayLabel(day, s.today), style = MaterialTheme.typography.headlineSmall)
+      Text(dayLabel(day, s.today), style = MaterialTheme.typography.titleLarge)
       Spacer(Modifier.height(12.dp))
       MealType.entries.forEach { type ->
         val status = statuses[type]
         val mealItems = items.filter { it.type == type }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.size(40.dp).clip(CircleShape).background(type.color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-            Icon(type.icon, contentDescription = null, tint = type.color)
-          }
-          Spacer(Modifier.width(12.dp))
+          Icon(type.icon, contentDescription = null, tint = type.color)
+          Spacer(Modifier.width(16.dp))
           Column(Modifier.weight(1f)) {
             Text(type.label, style = MaterialTheme.typography.titleMedium)
             if (mealItems.isNotEmpty()) {
@@ -702,11 +704,7 @@ private fun DaySheet(day: LocalDate, s: InsightsState, onDismiss: () -> Unit, on
               )
             }
           }
-          Box(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(status.color.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 4.dp),
-          ) {
-            Text(status?.label ?: "Not logged", style = MaterialTheme.typography.labelLarge)
-          }
+          Text(status?.label ?: "Not logged", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       val daySnacks = s.snacks.filter { it.date() == day }

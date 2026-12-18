@@ -77,9 +77,9 @@ class TodayTest {
   }
 
   @Test fun tapHomeOnBreakfast_ringReadsOneOfThree() {
-    waitForText("0/3")
+    waitForText("0 of 3 meals logged")
     rule.onNodeWithContentDescription("Breakfast: Home").performClick()
-    waitForText("1/3")
+    waitForText("1 of 3 meals logged")
   }
 
   @Test fun twoOutsideItems_totalShownAndSaved() {
@@ -93,7 +93,7 @@ class TodayTest {
     rule.onNodeWithText("Save").performClick()
     rule.waitUntil(5_000) { runBlocking { repo.items.first().size == 2 } }
     assertEquals(8050L, runBlocking { repo.items.first().sumOf { it.paise } })
-    waitForText("1/3")
+    waitForText("1 of 3 meals logged")
   }
 
   /** Reminder "Outside…" for today while a past day is open must log today, not the day on screen. */

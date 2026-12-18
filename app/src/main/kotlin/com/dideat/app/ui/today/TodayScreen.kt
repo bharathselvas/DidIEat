@@ -1,13 +1,11 @@
 package com.dideat.app.ui.today
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,23 +13,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -41,7 +35,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,10 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,19 +67,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dideat.app.data.SnackRow
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.formatMoney
-import com.dideat.app.domain.greeting
 import com.dideat.app.domain.sugarLevel
 import com.dideat.app.domain.totals
 import com.dideat.app.ui.snack.SnackSheet
 import kotlin.math.roundToLong
 import com.dideat.app.reminder.OutsideRequest
+import com.dideat.app.ui.AppScreen
 import com.dideat.app.ui.SectionTitle
 import com.dideat.app.ui.dayLabel
 import com.dideat.app.ui.theme.LocalPalette
-import com.dideat.app.ui.theme.LocalReduceMotion
 import com.dideat.app.ui.theme.color
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -122,15 +109,19 @@ fun TodayScreen(
   // The FAB would cover the last snack's delete button, so it only shows while the Snacks header (with its own Add) is off-screen.
   val showFab by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.none { it.key == "snacks" } } }
 
-  Box(Modifier.fillMaxSize()) {
+  AppScreen(
+    title = if (state.date == state.today) "Today" else dayLabel(state.date, state.today),
+    subtitle = if (state.loaded) "${state.loggedCount} of 3 meals logged" else null,
+    actions = { IconButton(onClick = { picking = true }) { Icon(Icons.Rounded.CalendarMonth, contentDescription = "Pick an earlier date") } },
+  ) { m ->
+  Box(m) {
     LazyColumn(
-      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+      Modifier.fillMaxSize(),
       state = list,
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item(key = "header") { Header(state) }
-      item(key = "strip") { DateStrip(state, strip, settled = sheetFor == null && !picking, onSelect = vm::select, onPick = { picking = true }) }
+      item(key = "strip") { DateStrip(state, strip, settled = sheetFor == null && !picking, onSelect = vm::select) }
       MealType.entries.forEach { type ->
         item(key = type.name) {
           MealCard(
@@ -158,6 +149,7 @@ fun TodayScreen(
         text = { Text("Snack") },
       )
     }
+  }
   }
 
   sheetFor?.let { type ->
@@ -192,58 +184,10 @@ fun TodayScreen(
   if (picking) PastDatePicker(state.date, state.today, onPick = { vm.select(it); picking = false }, onDismiss = { picking = false })
 }
 
-@Composable
-private fun Header(state: TodayState) {
-  val isToday = state.date == state.today
-  val (hello, nudge) = greeting(LocalTime.now(), state.meals.filterValues { it.status != null }.keys)
-  Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-      Text(
-        if (isToday) hello else dayLabel(state.date, state.today),
-        style = MaterialTheme.typography.headlineLarge,
-      )
-      Text(
-        when {
-          !state.loaded -> " "
-          isToday -> nudge
-          else -> "Fill in this day. Unlogged meals never count as skipped."
-        },
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-    Spacer(Modifier.width(12.dp))
-    ProgressRing(state.loggedCount)
-  }
-}
-
-@Composable
-fun ProgressRing(count: Int, modifier: Modifier = Modifier) {
-  val reduce = LocalReduceMotion.current
-  val sweep by animateFloatAsState(count / 3f, tween(if (reduce) 0 else 600), label = "ring")
-  val track = MaterialTheme.colorScheme.surfaceContainerHighest
-  val fill = if (count == 3) LocalPalette.current.home else MaterialTheme.colorScheme.primary
-  Box(
-    modifier.size(84.dp).semantics(mergeDescendants = true) { contentDescription = "$count of 3 meals logged" },
-    contentAlignment = Alignment.Center,
-  ) {
-    Canvas(Modifier.fillMaxSize()) {
-      val stroke = 10.dp.toPx()
-      val inset = stroke / 2
-      val arcSize = Size(size.width - stroke, size.height - stroke)
-      drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-      if (sweep > 0f) {
-        drawArc(fill, -90f, 360f * sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-      }
-    }
-    Text("$count/3", style = MaterialTheme.typography.titleLarge)
-  }
-}
-
 private val WEEKDAY = DateTimeFormatter.ofPattern("EEE")
 
 @Composable
-private fun DateStrip(state: TodayState, list: LazyListState, settled: Boolean, onSelect: (LocalDate) -> Unit, onPick: () -> Unit) {
+private fun DateStrip(state: TodayState, list: LazyListState, settled: Boolean, onSelect: (LocalDate) -> Unit) {
   val days = remember(state.today) { (29 downTo 0).map { state.today.minusDays(it.toLong()) } }
   val chipPx = with(LocalDensity.current) { 52.dp.roundToPx() }
   // Also re-checked when a sheet closes: keyboard focus moves can scroll the strip while it is covered.
@@ -257,14 +201,13 @@ private fun DateStrip(state: TodayState, list: LazyListState, settled: Boolean, 
     // Bring the chip in at the right edge so the days before it stay in view.
     if (!fully) list.animateScrollToItem(i, -(info.viewportEndOffset - info.viewportStartOffset - chipPx))
   }
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    LazyRow(Modifier.weight(1f), state = list, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+  LazyRow(Modifier.fillMaxWidth(), state = list, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       items(days, key = { it.toEpochDay() }) { day ->
         val selected = day == state.date
         val logged = state.loggedPerDay[day] ?: 0
         Surface(
           onClick = { onSelect(day) },
-          shape = RoundedCornerShape(18.dp),
+          shape = MaterialTheme.shapes.small,
           color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
           contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.width(52.dp).semantics {
@@ -288,8 +231,6 @@ private fun DateStrip(state: TodayState, list: LazyListState, settled: Boolean, 
           }
         }
       }
-    }
-    IconButton(onClick = onPick) { Icon(Icons.Rounded.CalendarMonth, contentDescription = "Pick an earlier date") }
   }
 }
 
@@ -330,9 +271,9 @@ private fun SnackList(snacks: List<SnackRow>, symbol: String, onAdd: () -> Unit,
   Column(Modifier.padding(top = 8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       SectionTitle("Snacks", Modifier.weight(1f), subtitle = summary)
-      FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
-        Icon(Icons.Rounded.Add, contentDescription = null)
-        Spacer(Modifier.width(6.dp))
+      TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Text("Add snack")
       }
     }
@@ -341,17 +282,16 @@ private fun SnackList(snacks: List<SnackRow>, symbol: String, onAdd: () -> Unit,
       val level = sugarLevel(row.product.sugar)
       Surface(
         onClick = { onOpen(row) },
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
       ) {
         Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.size(40.dp).clip(CircleShape).background(palette.snack.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Cookie, contentDescription = null, tint = palette.snack)
-          }
-          Spacer(Modifier.width(12.dp))
+          Icon(Icons.Rounded.Cookie, contentDescription = null, tint = palette.snack)
+          Spacer(Modifier.width(16.dp))
           Column(Modifier.weight(1f)) {
-            Text(row.product.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.product.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
               "×${row.purchase.quantity} · ${formatMoney(row.purchase.paise, symbol)}",
               style = MaterialTheme.typography.bodyMedium,

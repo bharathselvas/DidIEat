@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,7 +85,7 @@ import com.dideat.app.domain.MealType
 import com.dideat.app.domain.parsePaise
 import com.dideat.app.domain.plainAmount
 import com.dideat.app.reminder.Reminders
-import com.dideat.app.ui.SectionCard
+import com.dideat.app.ui.AppScreen
 import com.dideat.app.ui.SectionTitle
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.color
@@ -179,16 +181,15 @@ fun SettingsScreen(padding: PaddingValues) {
   val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pendingImport = uri }
   val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::enableAutoBackup) }
 
-  Box(Modifier.fillMaxSize()) {
+  AppScreen("Settings") { m ->
+  Box(m) {
     LazyColumn(
-      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+      Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = padding.calculateBottomPadding() + 24.dp),
     ) {
-      item { Text("Settings", style = MaterialTheme.typography.headlineLarge) }
 
       item {
-        SectionCard {
+        SettingsGroup {
           SectionTitle("Reminders", subtitle = "Only sent if that meal isn't logged yet.")
           if (!canNotify) {
             Spacer(Modifier.height(12.dp))
@@ -216,12 +217,12 @@ fun SettingsScreen(padding: PaddingValues) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
               Icon(type.icon, contentDescription = null, tint = type.color)
               Spacer(Modifier.width(12.dp))
-              Text(type.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+              Text(type.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
               TextButton(
                 onClick = { editing = type },
                 enabled = r.enabled,
                 modifier = Modifier.semantics { contentDescription = "${type.label} reminder at ${r.time.format(TIME)}, change time" },
-              ) { Text(r.time.format(TIME), style = MaterialTheme.typography.titleMedium) }
+              ) { Text(r.time.format(TIME)) }
               Switch(
                 checked = r.enabled,
                 onCheckedChange = { vm.setReminder(type, r.copy(enabled = it)) },
@@ -233,7 +234,7 @@ fun SettingsScreen(padding: PaddingValues) {
       }
 
       item {
-        SectionCard {
+        SettingsGroup {
           SectionTitle("Currency")
           Spacer(Modifier.height(8.dp))
           var custom by remember(s.loaded) { mutableStateOf(s.settings.symbol) }
@@ -242,8 +243,7 @@ fun SettingsScreen(padding: PaddingValues) {
               FilterChip(
                 selected = s.settings.symbol == sym,
                 onClick = { custom = sym; vm.setSymbol(sym) },
-                label = { Text(sym, style = MaterialTheme.typography.titleMedium) },
-                modifier = Modifier.heightIn(min = 48.dp),
+                label = { Text(sym) },
               )
             }
           }
@@ -258,7 +258,7 @@ fun SettingsScreen(padding: PaddingValues) {
       }
 
       item {
-        SectionCard {
+        SettingsGroup {
           SectionTitle("Weekly sugar limit", subtitle = "From snacks. Shown as a line on the sugar chart. 0 turns it off.")
           Spacer(Modifier.height(8.dp))
           var text by remember(s.loaded) { mutableStateOf(s.settings.sugarLimitG.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -284,7 +284,7 @@ fun SettingsScreen(padding: PaddingValues) {
       }
 
       item {
-        SectionCard {
+        SettingsGroup {
           SectionTitle("Monthly food budget", subtitle = "Optional. Outside meals and snacks together.")
           Spacer(Modifier.height(8.dp))
           var text by remember(s.loaded) { mutableStateOf(s.settings.budgetPaise.takeIf { it > 0 }?.let(::plainAmount).orEmpty()) }
@@ -307,7 +307,7 @@ fun SettingsScreen(padding: PaddingValues) {
       }
 
       item {
-        SectionCard {
+        SettingsGroup {
           SectionTitle("Backup", subtitle = "Your data lives on this phone. Weekly auto-backup saves a copy to a folder you choose.")
           Spacer(Modifier.height(12.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,6 +342,7 @@ fun SettingsScreen(padding: PaddingValues) {
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()))
   }
+  }
 
   editing?.let { type ->
     val r = s.settings.reminders.getValue(type)
@@ -370,7 +371,7 @@ fun SettingsScreen(padding: PaddingValues) {
 @Composable
 private fun SavedList(title: String, names: List<String>, onForget: (String) -> Unit) {
   var open by remember { mutableStateOf(false) }
-  SectionCard {
+  SettingsGroup {
     Row(verticalAlignment = Alignment.CenterVertically) {
       SectionTitle(title, Modifier.weight(1f), subtitle = "${names.size} remembered for autocomplete. Prices are never saved.")
       IconButton(onClick = { open = !open }) {
@@ -436,5 +437,15 @@ private fun AutoBackupRow(state: AutoBackupState, folderName: String?, onEnable:
   }
   if (state.enabled && state.failed) {
     TextButton(onClick = onEnable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pick folder") }
+  }
+}
+
+/** One group of settings: a heading and its rows, with a divider under it. No card around it. */
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+  Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+    content()
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider()
   }
 }

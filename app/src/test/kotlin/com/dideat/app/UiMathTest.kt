@@ -19,15 +19,6 @@ class UiMathTest {
     Product(name = "x", packSizeG = 100.0, sugar = sugar, kcal = 200.0),
   )
 
-  @Test fun greeting_byTimeOfDay_andNudgesUnloggedMeal() {
-    assertEquals("Good morning", greeting(LocalTime.of(8, 0), emptySet()).first)
-    assertEquals("Good afternoon", greeting(LocalTime.of(13, 0), emptySet()).first)
-    assertEquals("Good evening", greeting(LocalTime.of(20, 0), emptySet()).first)
-    assertEquals("Breakfast time?", greeting(LocalTime.of(8, 0), emptySet()).second)
-    assertEquals("Dinner time?", greeting(LocalTime.of(20, 0), setOf(BREAKFAST, LUNCH)).second)
-    assertEquals("All three logged. Nice.", greeting(LocalTime.of(20, 0), MealType.entries.toSet()).second)
-  }
-
   @Test fun weeklyBars_bucketByMondayWeeks_lastIsThisWeek() {
     val monday = LocalDate.of(2026, 3, 2)
     val bars = weeklyBars(

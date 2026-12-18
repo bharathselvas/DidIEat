@@ -153,7 +153,7 @@ fun OutsideSheet(
         .padding(horizontal = 20.dp)
         .padding(bottom = 16.dp),
     ) {
-      Text("${type.label} outside", style = MaterialTheme.typography.headlineSmall)
+      Text("${type.label} outside", style = MaterialTheme.typography.titleLarge)
       Text(
         dayLabel(date, today) + " · what did you have?",
         style = MaterialTheme.typography.bodyMedium,

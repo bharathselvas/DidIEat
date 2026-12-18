@@ -189,7 +189,7 @@ private fun LookingUp(barcode: String, modifier: Modifier) {
     val t = rememberInfiniteTransition(label = "skeleton")
     t.animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a").value
   }
-  Surface(modifier.fillMaxWidth(0.86f), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+  Surface(modifier.fillMaxWidth(0.86f), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
     Column(Modifier.padding(20.dp)) {
       Text("Looking up $barcode…", style = MaterialTheme.typography.titleMedium)
       Spacer(Modifier.height(16.dp))
@@ -272,7 +272,7 @@ private fun RecentChip(p: Product, enabled: Boolean, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     enabled = enabled,
-    shape = RoundedCornerShape(16.dp),
+    shape = MaterialTheme.shapes.medium,
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     modifier = Modifier.heightIn(min = 48.dp),
   ) {

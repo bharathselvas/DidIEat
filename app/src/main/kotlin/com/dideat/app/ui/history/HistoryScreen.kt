@@ -47,6 +47,7 @@ import com.dideat.app.domain.MealStatus
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.date
 import com.dideat.app.domain.formatMoney
+import com.dideat.app.ui.AppScreen
 import com.dideat.app.ui.dayLabel
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.color
@@ -97,19 +98,12 @@ fun HistoryScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
   val vm: HistoryViewModel = viewModel { HistoryViewModel(app.repository, app.settings.flow) }
   val s by vm.state.collectAsStateWithLifecycle()
 
+  AppScreen("History", subtitle = "Tap a day to change it") { m ->
   LazyColumn(
-    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+    m,
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = padding.calculateBottomPadding() + 24.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    item { Text("History", style = MaterialTheme.typography.headlineLarge) }
-    item {
-      Text(
-        "Tap a day to change it.",
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
     if (s.loaded && s.days.isEmpty()) {
       item { EmptyHistory() }
     }
@@ -125,6 +119,7 @@ fun HistoryScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
       items(days, key = { it.date.toEpochDay() }) { day -> DayItem(day, s, onClick = { onOpenDay(day.date) }) }
     }
   }
+  }
 }
 
 @Composable
@@ -134,7 +129,7 @@ private fun DayItem(day: DayRow, s: HistoryState, onClick: () -> Unit) {
   val spoken = MealType.entries.joinToString { "${it.label} ${day.meals[it]?.label ?: "not logged"}" }
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(22.dp),
+    shape = MaterialTheme.shapes.medium,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "$label. $spoken" },
   ) {
@@ -154,7 +149,7 @@ private fun DayItem(day: DayRow, s: HistoryState, onClick: () -> Unit) {
           val status = day.meals[type]
           Box(
             Modifier
-              .size(32.dp)
+              .size(28.dp)
               .clip(CircleShape)
               .background(if (status == null) palette.notLogged.copy(alpha = 0.5f) else status.color)
               .then(if (status == null) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape) else Modifier),

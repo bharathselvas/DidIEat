@@ -10,8 +10,9 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.RamenDining
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -24,12 +25,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
-import com.dideat.app.R
+import androidx.compose.ui.unit.dp
 import com.dideat.app.domain.MealStatus
 import com.dideat.app.domain.MealType
 import com.dideat.app.domain.SugarLevel
@@ -137,25 +133,13 @@ val MealStatus.icon: ImageVector
 fun Color.onColor(): Color =
   if (red * 0.299f + green * 0.587f + blue * 0.114f > 0.6f) Color(0xFF1F1A16) else Color.White
 
-@OptIn(ExperimentalTextApi::class)
-private fun outfit(weight: Int) = Font(
-  R.font.outfit, FontWeight(weight),
-  variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
-)
-
-val Outfit = FontFamily(outfit(400), outfit(500), outfit(600), outfit(700), outfit(800))
-
-private val Base = Typography()
-private val AppTypography = Typography(
-  displayLarge = Base.displayLarge.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  displayMedium = Base.displayMedium.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  displaySmall = Base.displaySmall.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  headlineLarge = Base.headlineLarge.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  headlineMedium = Base.headlineMedium.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  headlineSmall = Base.headlineSmall.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  titleLarge = Base.titleLarge.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  titleMedium = Base.titleMedium.copy(fontFamily = Outfit, fontWeight = FontWeight.SemiBold),
-  titleSmall = Base.titleSmall.copy(fontFamily = Outfit, fontWeight = FontWeight.Medium),
+// Material's standard type scale (Roboto) and the standard 4/8/12/16/28 dp corner scale.
+private val AppShapes = Shapes(
+  extraSmall = RoundedCornerShape(4.dp),
+  small = RoundedCornerShape(8.dp),
+  medium = RoundedCornerShape(12.dp),
+  large = RoundedCornerShape(16.dp),
+  extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -173,6 +157,6 @@ fun DidIEatTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
     LocalPalette provides if (dark) DarkPalette else LightPalette,
     LocalReduceMotion provides reduceMotion,
   ) {
-    MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
+    MaterialTheme(colorScheme = scheme, shapes = AppShapes, content = content)
   }
 }

@@ -119,7 +119,7 @@ private fun Hint(text: String) {
 private fun ResultRow(p: Product, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(16.dp),
+    shape = MaterialTheme.shapes.medium,
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
   ) {

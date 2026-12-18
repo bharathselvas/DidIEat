@@ -1,8 +1,5 @@
 package com.dideat.app.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,18 +8,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,15 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -53,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.dideat.app.domain.Delta
 import com.dideat.app.ui.theme.LocalPalette
-import com.dideat.app.ui.theme.LocalReduceMotion
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -70,38 +66,27 @@ fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
   Card(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    shape = MaterialTheme.shapes.medium,
+    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = CardDefaults.outlinedCardBorder(),
   ) {
-    Column(Modifier.padding(20.dp), content = content)
+    Column(Modifier.padding(16.dp), content = content)
   }
 }
 
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
   Column(modifier.semantics { heading() }) {
-    Text(title, style = MaterialTheme.typography.titleLarge)
+    Text(title, style = MaterialTheme.typography.titleMedium)
     if (subtitle != null) {
       Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
 
-/** Big number that counts up from zero the first time it appears (instantly with reduce motion). */
+/** A number on one line, shrunk until big totals (a year of spend, "12,450 kcal") fit. */
 @Composable
-fun CountUpText(value: Long, format: (Long) -> String, style: TextStyle, color: Color = Color.Unspecified) {
-  val reduce = LocalReduceMotion.current
-  var played by rememberSaveable { mutableStateOf(reduce) }
-  val anim = remember { Animatable(if (played) value.toFloat() else 0f) }
-  LaunchedEffect(value) {
-    if (played) anim.snapTo(value.toFloat())
-    else {
-      anim.animateTo(value.toFloat(), tween(900, easing = FastOutSlowInEasing))
-      played = true
-    }
-  }
-  val shown = if (anim.isRunning) anim.value.toLong() else value
-  // Shrink big totals (a year of spend, "12,450 kcal") until the final value fits on one line.
+fun FitText(value: Long, format: (Long) -> String, style: TextStyle, color: Color = Color.Unspecified) {
   BoxWithConstraints {
     val measurer = rememberTextMeasurer()
     val full = format(value)
@@ -112,7 +97,7 @@ fun CountUpText(value: Long, format: (Long) -> String, style: TextStyle, color: 
       }.take(8).firstOrNull { measurer.measure(full, it, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth }
         ?: style.copy(fontSize = style.fontSize * 0.45f)
     }
-    Text(format(shown), style = fitted, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(full, style = fitted, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -120,7 +105,6 @@ fun CountUpText(value: Long, format: (Long) -> String, style: TextStyle, color: 
 fun StatTile(
   label: String,
   value: Long,
-  accent: Color,
   modifier: Modifier = Modifier,
   format: (Long) -> String = { it.toString() },
   sub: String? = null,
@@ -128,17 +112,13 @@ fun StatTile(
 ) {
   Column(
     modifier
-      .clip(RoundedCornerShape(24.dp))
-      .background(accent.copy(alpha = 0.14f))
-      .padding(16.dp),
+      .clip(MaterialTheme.shapes.small)
+      .background(MaterialTheme.colorScheme.surfaceContainer)
+      .padding(12.dp),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-      Spacer(Modifier.size(8.dp))
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    Spacer(Modifier.height(8.dp))
-    CountUpText(value, format, MaterialTheme.typography.headlineMedium)
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Spacer(Modifier.height(4.dp))
+    FitText(value, format, MaterialTheme.typography.headlineSmall)
     if (sub != null) {
       Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -225,5 +205,32 @@ fun ArrowSwitcher(
     IconButton(onClick = onForward, enabled = canForward) {
       Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next $noun")
     }
+  }
+}
+
+/** A tab's frame: a standard top app bar with [title], and [content] filling the rest. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppScreen(
+  title: String,
+  subtitle: String? = null,
+  actions: @Composable RowScope.() -> Unit = {},
+  content: @Composable (Modifier) -> Unit,
+) {
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+  Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
+    TopAppBar(
+      title = {
+        Column {
+          Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          if (subtitle != null) {
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      },
+      actions = actions,
+      scrollBehavior = scroll,
+    )
+    content(Modifier.fillMaxWidth().weight(1f))
   }
 }

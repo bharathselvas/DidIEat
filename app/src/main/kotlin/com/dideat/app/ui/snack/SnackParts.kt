@@ -66,7 +66,7 @@ internal fun SugarBadge(per100g: Double?) {
   val c = level.color
   Box(
     Modifier
-      .clip(RoundedCornerShape(12.dp))
+      .clip(MaterialTheme.shapes.small)
       .background(c)
       .padding(horizontal = 12.dp, vertical = 6.dp)
       .semantics { contentDescription = "${level.word} sugar, ${show(per100g)} grams per 100 grams" },
@@ -79,7 +79,7 @@ internal fun SugarBadge(per100g: Double?) {
 private fun NutrientChip(label: String, value: Double?, unit: String) {
   Box(
     Modifier
-      .clip(CircleShape)
+      .clip(MaterialTheme.shapes.small)
       .background(MaterialTheme.colorScheme.surfaceContainerHighest)
       .padding(horizontal = 12.dp, vertical = 6.dp),
   ) {
@@ -91,9 +91,9 @@ private fun NutrientChip(label: String, value: Double?, unit: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProductCard(p: Product, modifier: Modifier = Modifier, fromCache: Boolean = false) {
-  Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
-    Column(Modifier.padding(20.dp)) {
-      Text(p.name.ifBlank { "New snack" }, style = MaterialTheme.typography.headlineSmall)
+  Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp)) {
+      Text(p.name.ifBlank { "New snack" }, style = MaterialTheme.typography.titleLarge)
       val sub = listOfNotNull(p.brand, p.packSizeG?.let { "${show(it)} g" }, p.barcode?.let { "#$it" }, "saved".takeIf { fromCache })
       if (sub.isNotEmpty()) {
         Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -122,7 +122,7 @@ internal fun Stepper(value: Int, onChange: (Int) -> Unit) {
     }
     Text(
       "$value",
-      style = MaterialTheme.typography.headlineSmall,
+      style = MaterialTheme.typography.titleLarge,
       textAlign = TextAlign.Center,
       modifier = Modifier.width(40.dp).semantics {
         liveRegion = LiveRegionMode.Polite
