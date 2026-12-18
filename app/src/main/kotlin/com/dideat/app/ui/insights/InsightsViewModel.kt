@@ -27,10 +27,12 @@ data class InsightsState(
   val items: List<OutsideItem> = emptyList(),
   val snacks: List<SnackRow> = emptyList(),
   val byDay: Map<LocalDate, Map<MealType, MealStatus>> = emptyMap(),
-  val skipWeek: Map<MealType, Int> = emptyMap(),
-  val skipMonth: Map<MealType, Int> = emptyMap(),
-  val skipAll: Map<MealType, Int> = emptyMap(),
-  val notLoggedMonth: Int = 0,
+  /** Skipped meals in the selected period. */
+  val skips: Map<MealType, Int> = emptyMap(),
+  val skipsDelta: Delta? = null,
+  /** Meals in the selected period with nothing logged. */
+  val notLogged: Int = 0,
+  val consistency: Consistency? = null,
   val streak: Int = 0,
   val period: Period = Period.All,
   val firstData: LocalDate? = null,
@@ -42,11 +44,14 @@ data class InsightsState(
   val snackDelta: Delta? = null,
   val sugarDelta: Delta? = null,
   val kcalDelta: Delta? = null,
-  val skipWeekDelta: Delta? = null,
-  val skipMonthDelta: Delta? = null,
   val patterns: Patterns? = null,
   val budget: Budget? = null,
   val highlights: List<Highlight> = emptyList(),
+  val spendByMeal: Map<MealType, Long> = emptyMap(),
+  val bigDay: BigDay? = null,
+  val weekSplit: WeekSplit? = null,
+  /** Only when a year is selected. */
+  val yearReview: YearReview? = null,
 )
 
 class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel() {
@@ -60,6 +65,9 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
 
   fun setKind(kind: PeriodKind) { period.value = currentPeriod(kind, LocalDate.now()) }
 
+  /** Jump straight to [p], e.g. from the period picker. Future periods are ignored. */
+  fun setPeriod(p: Period) { if (p.first?.isAfter(LocalDate.now()) != true) period.value = p }
+
   fun previous() { state.value.let { s -> if (s.period.canGoBack(s.firstData)) s.period.previous()?.let { period.value = it } } }
 
   fun next() { state.value.let { s -> if (s.period.canGoForward(s.today)) s.period.next()?.let { period.value = it } } }
@@ -70,24 +78,15 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
     val meals = logs.map { it.toMeal() }
     val first = listOfNotNull(meals.minOfOrNull { it.date }, snacks.minOfOrNull { it.date() }).minOrNull()
     val range = p.bounds(today, first)
-    val week = currentPeriod(PeriodKind.WEEK, today).bounds(today, first)
-    val month = currentPeriod(PeriodKind.MONTH, today).bounds(today, first)
-    val all = Period.All.bounds(today, first)
     val against = "previous ${p.noun}"
     val spend = spendSummary(logs, items, snacks, range.start, range.endInclusive)
     val nutrition = totals(snacks.filter { it.date() in range })
     val prevWindow = p.comparisonWindow(today, first)
     val prevSpend = prevWindow?.let { spendSummary(logs, items, snacks, it.start, it.endInclusive) }
     val prevNutrition = prevWindow?.let { w -> totals(snacks.filter { it.date() in w }) }
-    fun skipDelta(kind: PeriodKind): Delta? {
-      val period = currentPeriod(kind, today)
-      val now = period.bounds(today, first)
-      val prev = period.comparisonWindow(today, first) ?: return null
-      return deltaOf(
-        skipCounts(meals, now.start, now.endInclusive).values.sum().toDouble(),
-        skipCounts(meals, prev.start, prev.endInclusive).values.sum().toDouble(),
-        "previous ${period.noun}",
-      )
+    val skips = skipCounts(meals, range.start, range.endInclusive)
+    val skipsDelta = prevWindow?.let {
+      deltaOf(skips.values.sum().toDouble(), skipCounts(meals, it.start, it.endInclusive).values.sum().toDouble(), against)
     }
     val spent = spend.outsidePaise + spend.snackPaise
     val budget = (p as? Period.Month)?.let {
@@ -111,10 +110,10 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       items = items,
       snacks = snacks,
       byDay = meals.groupBy { it.date }.mapValues { (_, v) -> v.associate { it.type to it.status } },
-      skipWeek = skipCounts(meals, week.start, week.endInclusive),
-      skipMonth = skipCounts(meals, month.start, month.endInclusive),
-      skipAll = skipCounts(meals, all.start, all.endInclusive),
-      notLoggedMonth = notLoggedCounts(meals, month.start, month.endInclusive).values.sum(),
+      skips = skips,
+      skipsDelta = skipsDelta,
+      notLogged = notLoggedCounts(meals, range.start, range.endInclusive).values.sum(),
+      consistency = loggingConsistency(meals, range.start, range.endInclusive).takeIf { it.days > 0 },
       streak = streak(meals, today),
       period = p,
       firstData = first,
@@ -125,15 +124,13 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       // A partial total (a snack missing sugar or calories) would make the change meaningless.
       sugarDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.sugarG, prevNutrition?.sugarG, against),
       kcalDelta = if (nutrition.partial || prevNutrition?.partial == true) null else deltaOf(nutrition.kcal, prevNutrition?.kcal, against),
-      skipWeekDelta = skipDelta(PeriodKind.WEEK),
-      skipMonthDelta = skipDelta(PeriodKind.MONTH),
       budget = budget,
       patterns = patterns,
       highlights = highlights(
         HighlightInput(
           noun = p.noun,
           budget = budget,
-          skipsNow = skipCounts(meals, range.start, range.endInclusive).values.sum(),
+          skipsNow = skips.values.sum(),
           skipsUsual = usualSkips(meals, p, first),
           spendNow = spent,
           spendPrev = prevSpend?.let { it.outsidePaise + it.snackPaise },
@@ -148,6 +145,10 @@ class InsightsViewModel(repo: Repository, settings: Flow<Settings>) : ViewModel(
       ),
       bars = weeklyBars(items, snacks, today, 8),
       monthBars = monthlyBars(items, snacks, today, 12),
+      spendByMeal = spendByMeal(items, range.start, range.endInclusive),
+      bigDay = biggestSpendDay(items, snacks, range.start, range.endInclusive),
+      weekSplit = weekdayVsWeekend(meals, items, snacks, range.start, range.endInclusive),
+      yearReview = (p as? Period.Year)?.let { yearReview(logs, items, snacks, it.year, today) },
     )
   }
 }

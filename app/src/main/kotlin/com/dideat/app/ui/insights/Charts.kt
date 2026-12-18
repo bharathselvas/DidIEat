@@ -57,6 +57,10 @@ fun BarChart(
     val slot = size.width / bars.size.coerceAtLeast(1)
     val barW = slot * 0.56f
     val radius = CornerRadius(barW / 2.6f)
+    // Labels like "14 Dec" collide on narrow phones: then label every Nth bar, counted back from the newest.
+    val labels = bars.map { measurer.measure(it.label, labelStyle) }
+    val widest = labels.maxOfOrNull { it.size.width } ?: 0
+    val every = if (widest <= slot * 0.9f) 1 else kotlin.math.ceil(widest / (slot * 0.9f)).toInt()
 
     drawLine(grid, Offset(0f, topPad + chartH), Offset(size.width, topPad + chartH), 1.dp.toPx())
 
@@ -72,8 +76,11 @@ fun BarChart(
         y -= h
         roundedTop(color, x, y, barW, h, if (s == nonZero.lastIndex) radius.x else 0f)
       }
-      val text = measurer.measure(bar.label, labelStyle)
-      drawText(text, topLeft = Offset(slot * i + (slot - text.size.width) / 2, size.height - text.size.height))
+      if ((bars.lastIndex - i) % every == 0) {
+        val text = labels[i]
+        val lx = (slot * i + (slot - text.size.width) / 2).coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))
+        drawText(text, topLeft = Offset(lx, size.height - text.size.height))
+      }
       if (i == bars.lastIndex && bar.total > 0f) {
         val v = measurer.measure(valueLabel(bar.total), valueStyle)
         val vx = (slot * i + (slot - v.size.width) / 2).coerceIn(0f, size.width - v.size.width)

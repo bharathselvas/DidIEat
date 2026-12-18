@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -19,12 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,9 +46,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.dideat.app.domain.Delta
 import com.dideat.app.ui.theme.LocalPalette
 import com.dideat.app.ui.theme.LocalReduceMotion
@@ -95,7 +101,19 @@ fun CountUpText(value: Long, format: (Long) -> String, style: TextStyle, color: 
     }
   }
   val shown = if (anim.isRunning) anim.value.toLong() else value
-  Text(format(shown), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  // Shrink big totals (a year of spend, "12,450 kcal") until the final value fits on one line.
+  BoxWithConstraints {
+    val measurer = rememberTextMeasurer()
+    val full = format(value)
+    val fitted = remember(full, style, constraints.maxWidth) {
+      if (!constraints.hasBoundedWidth) style
+      else generateSequence(style) { s ->
+        s.copy(fontSize = s.fontSize * 0.9f, lineHeight = if (s.lineHeight.isSpecified) s.lineHeight * 0.9f else s.lineHeight)
+      }.take(8).firstOrNull { measurer.measure(full, it, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth }
+        ?: style.copy(fontSize = style.fontSize * 0.45f)
+    }
+    Text(format(shown), style = fitted, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  }
 }
 
 @Composable
@@ -117,12 +135,12 @@ fun StatTile(
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
       Spacer(Modifier.size(8.dp))
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Spacer(Modifier.height(8.dp))
     CountUpText(value, format, MaterialTheme.typography.headlineMedium)
     if (sub != null) {
-      Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+      Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (delta != null) {
       val p = LocalPalette.current
@@ -136,6 +154,7 @@ fun StatTile(
           else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -173,17 +192,36 @@ fun ArrowSwitcher(
   onBack: () -> Unit,
   onForward: () -> Unit,
   modifier: Modifier = Modifier,
+  /** When set, the label is a button (with a ▾) that opens a picker. */
+  onLabelClick: (() -> Unit)? = null,
 ) {
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack, enabled = canBack) {
       Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous $noun")
     }
-    Text(
-      label,
-      Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-      style = MaterialTheme.typography.titleMedium,
-      textAlign = TextAlign.Center,
-    )
+    if (onLabelClick == null) {
+      Text(
+        label,
+        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    } else {
+      Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        TextButton(
+          onClick = onLabelClick,
+          modifier = Modifier.heightIn(min = 48.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = "$label. Choose $noun"
+          },
+        ) {
+          Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+        }
+      }
+    }
     IconButton(onClick = onForward, enabled = canForward) {
       Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next $noun")
     }

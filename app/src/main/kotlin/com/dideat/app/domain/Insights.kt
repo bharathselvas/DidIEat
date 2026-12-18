@@ -80,19 +80,21 @@ fun monthlyBars(
   }
 }
 
-enum class PeriodKind { WEEK, MONTH, ALL }
+enum class PeriodKind { WEEK, MONTH, YEAR, ALL }
 
-/** What the Spending and Snacks sections show: one week, one calendar month, or everything. */
+/** What Insights shows: one week, one calendar month, one calendar year, or everything. */
 sealed interface Period {
   /** [start] is always a Monday. */
   data class Week(val start: LocalDate) : Period
   data class Month(val month: YearMonth) : Period
+  data class Year(val year: Int) : Period
   data object All : Period
 }
 
 fun currentPeriod(kind: PeriodKind, today: LocalDate): Period = when (kind) {
   PeriodKind.WEEK -> Period.Week(today.weekStart())
   PeriodKind.MONTH -> Period.Month(YearMonth.from(today))
+  PeriodKind.YEAR -> Period.Year(today.year)
   PeriodKind.ALL -> Period.All
 }
 
@@ -100,20 +102,23 @@ val Period.kind: PeriodKind
   get() = when (this) {
     is Period.Week -> PeriodKind.WEEK
     is Period.Month -> PeriodKind.MONTH
+    is Period.Year -> PeriodKind.YEAR
     Period.All -> PeriodKind.ALL
   }
 
-private val Period.first: LocalDate?
+val Period.first: LocalDate?
   get() = when (this) {
     is Period.Week -> start
     is Period.Month -> month.atDay(1)
+    is Period.Year -> LocalDate.of(year, 1, 1)
     Period.All -> null
   }
 
-private val Period.last: LocalDate?
+val Period.last: LocalDate?
   get() = when (this) {
     is Period.Week -> start.plusDays(6)
     is Period.Month -> month.atEndOfMonth()
+    is Period.Year -> LocalDate.of(year, 12, 31)
     Period.All -> null
   }
 
@@ -127,12 +132,14 @@ fun Period.bounds(today: LocalDate, firstData: LocalDate?): ClosedRange<LocalDat
 fun Period.previous(): Period? = when (this) {
   is Period.Week -> Period.Week(start.minusWeeks(1))
   is Period.Month -> Period.Month(month.minusMonths(1))
+  is Period.Year -> Period.Year(year - 1)
   Period.All -> null
 }
 
 fun Period.next(): Period? = when (this) {
   is Period.Week -> Period.Week(start.plusWeeks(1))
   is Period.Month -> Period.Month(month.plusMonths(1))
+  is Period.Year -> Period.Year(year + 1)
   Period.All -> null
 }
 
@@ -150,15 +157,26 @@ fun Period.canGoForward(today: LocalDate): Boolean {
 /**
  * The previous period's matching days: the same number of days from its start while [this] is
  * still running (Dec 1–16 vs Nov 1–16), the whole previous period once [this] is over. Null for
- * All time, or when the previous period ends before anything was logged.
+ * All time, or when less than half of those days come after the first log.
  */
 fun Period.comparisonWindow(today: LocalDate, firstData: LocalDate?): ClosedRange<LocalDate>? {
   val prev = previous() ?: return null
   val start = prev.first ?: return null
   val prevEnd = prev.last ?: return null
   val end = if (last!!.isAfter(today)) minOf(start.plusDays(ChronoUnit.DAYS.between(first, today)), prevEnd) else prevEnd
-  if (firstData == null || end.isBefore(firstData)) return null
+  if (firstData == null || !mostlyLogged(start..end, firstData)) return null
   return start..end
+}
+
+/**
+ * Whether at least half of [window] falls on or after the first log. A year whose last six weeks
+ * hold the only data would otherwise make this year look 1000% up.
+ */
+fun mostlyLogged(window: ClosedRange<LocalDate>, firstData: LocalDate): Boolean {
+  if (window.endInclusive.isBefore(firstData)) return false
+  val days = ChronoUnit.DAYS.between(window.start, window.endInclusive) + 1
+  val covered = ChronoUnit.DAYS.between(maxOf(window.start, firstData), window.endInclusive) + 1
+  return covered * 2 >= days
 }
 
 /** Whole-number percent change, or null when there is nothing to compare against. */
@@ -193,14 +211,16 @@ private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH
 fun Period.label(): String = when (this) {
   is Period.Week -> "${start.format(DAY_MONTH)} – ${start.plusDays(6).format(DAY_MONTH)}"
   is Period.Month -> month.format(MONTH_YEAR)
+  is Period.Year -> year.toString()
   Period.All -> "All time"
 }
 
-/** "week" or "month", for phrases like "vs previous month"; empty for All time. */
+/** "week", "month" or "year", for phrases like "vs previous month"; empty for All time. */
 val Period.noun: String
   get() = when (this) {
     is Period.Week -> "week"
     is Period.Month -> "month"
+    is Period.Year -> "year"
     Period.All -> ""
   }
 

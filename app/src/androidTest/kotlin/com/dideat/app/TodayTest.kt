@@ -3,6 +3,7 @@ package com.dideat.app
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -67,6 +68,14 @@ class TodayTest {
   private fun waitForText(text: String) =
     rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+  /** The food picker opens on its own for a new item: search, then add the typed name. */
+  private fun chooseFood(name: String) {
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("food-search").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithTag("food-search").performTextInput(name)
+    rule.onNodeWithTag("food-add").performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("food-search").fetchSemanticsNodes().isEmpty() }
+  }
+
   @Test fun tapHomeOnBreakfast_ringReadsOneOfThree() {
     waitForText("0/3")
     rule.onNodeWithContentDescription("Breakfast: Home").performClick()
@@ -75,10 +84,10 @@ class TodayTest {
 
   @Test fun twoOutsideItems_totalShownAndSaved() {
     rule.onNodeWithContentDescription("Lunch: Outside").performClick()
-    rule.onNodeWithTag("item-name-0").performTextInput("Dosa")
+    chooseFood("Dosa")
     rule.onNodeWithTag("item-price-0").performTextInput("60")
     rule.onNodeWithText("Add item").performClick()
-    rule.onNodeWithTag("item-name-1").performTextInput("Coffee")
+    chooseFood("Coffee")
     rule.onNodeWithTag("item-price-1").performTextInput("20.5")
     rule.onNodeWithText("Total ₹80.50").assertExists()
     rule.onNodeWithText("Save").performClick()
@@ -93,7 +102,7 @@ class TodayTest {
     rule.runOnIdle { vm.select(today.minusDays(3)) }
     rule.waitForIdle()
     rule.runOnIdle { request = OutsideRequest(today, MealType.DINNER) }
-    rule.onNodeWithTag("item-name-0").performTextInput("Biryani")
+    chooseFood("Biryani")
     rule.onNodeWithTag("item-price-0").performTextInput("220")
     rule.onNodeWithText("Save").performClick()
     rule.waitUntil(5_000) { runBlocking { repo.items.first().isNotEmpty() } }
@@ -118,8 +127,20 @@ class TodayTest {
 
   @Test fun invalidPrice_disablesSave() {
     rule.onNodeWithContentDescription("Dinner: Outside").performClick()
-    rule.onNodeWithTag("item-name-0").performTextInput("Pizza")
+    chooseFood("Pizza")
     rule.onNodeWithTag("item-price-0").performTextInput("abc")
     rule.onNodeWithText("Save").assertIsNotEnabled()
+  }
+
+  @Test fun foodPicker_searchesRememberedFoods() {
+    runBlocking { repo.setMeal(LocalDate.now().minusDays(1), MealType.LUNCH, com.dideat.app.domain.MealStatus.OUTSIDE, listOf(com.dideat.app.data.ItemDraft("Masala dosa", 8000)), null) }
+    rule.onNodeWithContentDescription("Dinner: Outside").performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("food-search").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithTag("food-search").performTextInput("dos")
+    rule.onNodeWithText("Masala dosa").performClick()
+    rule.onNodeWithContentDescription("Item 1: Masala dosa").assertExists()
+    // Tapping the field opens the picker again.
+    rule.onNodeWithTag("item-name-0").performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithTag("food-search").fetchSemanticsNodes().isNotEmpty() }
   }
 }

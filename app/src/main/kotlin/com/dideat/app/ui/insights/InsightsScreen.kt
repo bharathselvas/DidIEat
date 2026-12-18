@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
@@ -31,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,10 +50,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dideat.app.app
+import com.dideat.app.domain.BigDay
 import com.dideat.app.domain.Budget
 import com.dideat.app.domain.ChartScale
 import com.dideat.app.domain.Highlight
@@ -59,6 +65,8 @@ import com.dideat.app.domain.Period
 import com.dideat.app.domain.PeriodBar
 import com.dideat.app.domain.PeriodKind
 import com.dideat.app.domain.Tone
+import com.dideat.app.domain.WeekSplit
+import com.dideat.app.domain.YearReview
 import com.dideat.app.domain.canGoBack
 import com.dideat.app.domain.canGoForward
 import com.dideat.app.domain.date
@@ -114,13 +122,16 @@ private fun ChartScaleRow(scale: ChartScale, onScale: (ChartScale) -> Unit) {
 }
 
 @Composable
-fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
-  val app = LocalContext.current.app
-  val vm: InsightsViewModel = viewModel { InsightsViewModel(app.repository, app.settings.flow) }
+fun InsightsScreen(
+  padding: PaddingValues,
+  onOpenDay: (LocalDate) -> Unit,
+  vm: InsightsViewModel = LocalContext.current.app.let { app -> viewModel { InsightsViewModel(app.repository, app.settings.flow) } },
+) {
   val s by vm.state.collectAsStateWithLifecycle()
   var mode by rememberSaveable { mutableStateOf<MealType?>(null) }
   var scale by rememberSaveable { mutableStateOf(ChartScale.WEEKLY) }
   var open by remember { mutableStateOf<LocalDate?>(null) }
+  var picking by remember { mutableStateOf(false) }
 
   LazyColumn(
     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
@@ -129,14 +140,21 @@ fun InsightsScreen(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
   ) {
     item { Text("Insights", style = MaterialTheme.typography.headlineLarge) }
     if (s.loaded) {
+      // One picker drives every section below it, except the meal calendar and Patterns, which have their own spans.
+      item { PeriodRow(s, vm::setKind, vm::previous, vm::next, onChoose = { picking = true }) }
+      s.yearReview?.let { item { YearReviewCard(it, s.symbol) } }
       if (s.highlights.isNotEmpty()) item { HighlightsCard(s.highlights, s.period.label()) }
       item { MealsSection(s, mode, { mode = it }, onTap = { open = it }) }
       item { SkipSection(s) }
+      s.weekSplit?.let { item { WeekSplitCard(it, s.period.label(), s.symbol) } }
       s.patterns?.let { item { PatternsSection(it, s.symbol) } }
-      item { PeriodRow(s, vm::setKind, vm::previous, vm::next) }
-      item { SpendingSection(s, scale) { scale = it } }
+      item { SpendingSection(s, scale, { scale = it }, onDay = { open = it }) }
       item { SnackSection(s, scale) { scale = it } }
     }
+  }
+
+  if (picking && s.period != Period.All) {
+    PeriodPicker(s.period, s.firstData, s.today, onPick = vm::setPeriod, onDismiss = { picking = false })
   }
 
   open?.let { day -> DaySheet(day, s, onDismiss = { open = null }, onEdit = { open = null; onOpenDay(day) }) }
@@ -190,24 +208,36 @@ private fun breakdown(m: Map<MealType, Int>) =
 private fun SkipSection(s: InsightsState) {
   val p = LocalPalette.current
   SectionCard {
-    SectionTitle("Skipped meals")
+    SectionTitle("Skipped meals", subtitle = s.period.label())
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("This week", s.skipWeek.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipWeek), delta = s.skipWeekDelta)
-      StatTile("This month", s.skipMonth.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipMonth), delta = s.skipMonthDelta)
-    }
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("All time", s.skipAll.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skipAll))
+      StatTile("Skipped", s.skips.values.sum().toLong(), p.skipped, Modifier.weight(1f), sub = breakdown(s.skips), delta = s.skipsDelta)
       StatTile(
         "Full-day streak", s.streak.toLong(), p.home, Modifier.weight(1f),
         sub = if (s.streak == 1) "day with all 3 eaten" else "days with all 3 eaten",
       )
     }
-    if (s.notLoggedMonth > 0) {
+    s.consistency?.let { c ->
+      Spacer(Modifier.height(16.dp))
+      Text("Logging", style = MaterialTheme.typography.titleMedium)
+      Text(
+        "${c.fullDays} of ${c.days} days fully logged · ${c.percent}%",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+      )
+      LinearProgressIndicator(
+        progress = { c.fullDays.toFloat() / c.days },
+        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+        color = p.home,
+        trackColor = p.home.copy(alpha = 0.2f),
+        drawStopIndicator = {},
+      )
+    }
+    if (s.notLogged > 0) {
+      val scope = if (s.period == Period.All) "so far" else "in ${s.period.label()}"
       Spacer(Modifier.height(12.dp))
       Text(
-        "${s.notLoggedMonth} meals this month aren't logged. They don't count as skipped.",
+        "${s.notLogged} meals $scope aren't logged. They don't count as skipped.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -335,8 +365,8 @@ private fun HighlightsCard(items: List<Highlight>, period: String) {
 }
 
 @Composable
-private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit) {
-  val kinds = listOf(PeriodKind.WEEK to "Week", PeriodKind.MONTH to "Month", PeriodKind.ALL to "All time")
+private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: () -> Unit, onForward: () -> Unit, onChoose: () -> Unit) {
+  val kinds = listOf(PeriodKind.WEEK to "Week", PeriodKind.MONTH to "Month", PeriodKind.YEAR to "Year", PeriodKind.ALL to "All time")
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
       kinds.forEachIndexed { i, (kind, label) ->
@@ -344,7 +374,9 @@ private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: ()
           selected = s.period.kind == kind,
           onClick = { onKind(kind) },
           shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
-          label = { Text(label, maxLines = 1) },
+          // No checkmark: with four options it squeezes the labels.
+          icon = {},
+          label = { Text(label, maxLines = 1, softWrap = false) },
         )
       }
     }
@@ -356,13 +388,14 @@ private fun PeriodRow(s: InsightsState, onKind: (PeriodKind) -> Unit, onBack: ()
         canForward = s.period.canGoForward(s.today),
         onBack = onBack,
         onForward = onForward,
+        onLabelClick = onChoose,
       )
     }
   }
 }
 
 @Composable
-private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (ChartScale) -> Unit) {
+private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (ChartScale) -> Unit, onDay: (LocalDate) -> Unit) {
   val c = s.chartView(scale)
   val p = LocalPalette.current
   val spend = s.spend ?: return
@@ -383,6 +416,19 @@ private fun SpendingSection(s: InsightsState, scale: ChartScale, onScale: (Chart
     s.budget?.let {
       Spacer(Modifier.height(10.dp))
       BudgetCard(it, money)
+    }
+    s.bigDay?.let {
+      Spacer(Modifier.height(10.dp))
+      BigDayCard(it, s.today, money) { onDay(it.date) }
+    }
+
+    if (s.spendByMeal.values.any { it > 0 }) {
+      Spacer(Modifier.height(20.dp))
+      Text("Spend by meal", style = MaterialTheme.typography.titleMedium)
+      Spacer(Modifier.height(8.dp))
+      val byMeal = s.spendByMeal.entries.filter { it.value > 0 }.sortedByDescending { it.value }
+      val most = byMeal.first().value.coerceAtLeast(1)
+      RankedList(byMeal.map { it.key.label to money(it.value) }, "", p.outside, byMeal.map { it.value / most.toFloat() })
     }
 
     Spacer(Modifier.height(20.dp))
@@ -451,12 +497,13 @@ private fun SnackSection(s: InsightsState, scale: ChartScale, onScale: (ChartSca
   val spend = s.spend ?: return
   val n = s.nutrition ?: return
   SectionCard {
-    SectionTitle("Snacks & sugar", subtitle = s.period.label())
+    val bought = if (spend.snackCount == 1) "1 snack bought" else "${spend.snackCount} snacks bought"
+    SectionTitle("Snacks & sugar", subtitle = "${s.period.label()} · $bought")
     Spacer(Modifier.height(12.dp))
+    // Two tiles a row: three left labels and "vs previous month" cut off on narrow phones.
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      StatTile("Bought", spend.snackCount.toLong(), p.snack, Modifier.weight(1f))
       StatTile("Sugar", n.sugarG.roundToLong(), p.sugarMedium, Modifier.weight(1f), { "$it g" }, delta = s.sugarDelta)
-      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it" }, sub = "kcal", delta = s.kcalDelta)
+      StatTile("Calories", n.kcal.roundToLong(), p.breakfast, Modifier.weight(1f), { "$it kcal" }, delta = s.kcalDelta)
     }
     if (n.partial) {
       Spacer(Modifier.height(8.dp))
@@ -465,6 +512,23 @@ private fun SnackSection(s: InsightsState, scale: ChartScale, onScale: (ChartSca
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+
+    if (spend.snackCount > 0) {
+      Spacer(Modifier.height(16.dp))
+      // A zero next to missing data means "not on the label", not "none".
+      fun grams(g: Double) = if (g == 0.0 && n.extrasPartial) "–" else "${"%.1f".format(Locale.ENGLISH, g)} g"
+      ValueList(
+        listOf("Fat" to grams(n.fatG), "Saturated fat" to grams(n.satFatG), "Salt" to grams(n.saltG), "Protein" to grams(n.proteinG)),
+      )
+      if (n.extrasPartial) {
+        Text(
+          "Some snacks don't list these, so totals may be higher.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      }
     }
 
     Spacer(Modifier.height(20.dp))
@@ -501,6 +565,104 @@ private fun SnackSection(s: InsightsState, scale: ChartScale, onScale: (ChartSca
     Spacer(Modifier.height(8.dp))
     val top = spend.topSnacks.firstOrNull()?.second ?: 1
     RankedList(spend.topSnacks.map { it.first to "${it.second}×" }, "No snacks in this period.", p.snack, spend.topSnacks.map { it.second / top.toFloat() })
+  }
+}
+
+private val MONTH_NAME = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
+
+/** The single priciest day in the period; tap to see what it was. */
+@Composable
+private fun BigDayCard(d: BigDay, today: LocalDate, money: (Long) -> String, onClick: () -> Unit) {
+  val p = LocalPalette.current
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(24.dp),
+    color = p.outside.copy(alpha = 0.14f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Biggest spend day", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${dayLabel(d.date, today)} · ${money(d.totalPaise)}", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+          d.topMeal?.let { "${it.label} ${money(d.topMealPaise)}" } ?: "Snacks only",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun WeekSplitCard(w: WeekSplit, period: String, symbol: String) {
+  val p = LocalPalette.current
+  val money = { v: Long -> formatMoney(v / 100 * 100, symbol) }
+  fun skips(v: Double) = "%.1f".format(Locale.ENGLISH, v)
+  SectionCard {
+    SectionTitle("Weekdays vs weekends", subtitle = "$period · per day")
+    Spacer(Modifier.height(12.dp))
+    val header = MaterialTheme.typography.labelLarge
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row {
+        Spacer(Modifier.weight(1.2f))
+        Text("Mon–Fri", Modifier.weight(1f), style = header, color = muted, textAlign = TextAlign.End)
+        Text("Sat–Sun", Modifier.weight(1f), style = header, color = muted, textAlign = TextAlign.End)
+      }
+      listOf(
+        Triple("Spent", money(w.weekdaySpendPerDay), money(w.weekendSpendPerDay)),
+        Triple("Skipped meals", skips(w.weekdaySkipsPerDay), skips(w.weekendSkipsPerDay)),
+      ).forEach { (label, weekday, weekend) ->
+        Row {
+          Text(label, Modifier.weight(1.2f), style = MaterialTheme.typography.bodyLarge)
+          Text(weekday, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+          Text(weekend, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun YearReviewCard(y: YearReview, symbol: String) {
+  val p = LocalPalette.current
+  val money = { v: Long -> formatMoney(v / 100 * 100, symbol) }
+  SectionCard {
+    SectionTitle("${y.year} in review", subtitle = if (y.soFar) "Up to today" else null)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      StatTile("Home", y.home.toLong(), p.home, Modifier.weight(1f))
+      StatTile("Outside", y.outside.toLong(), p.outside, Modifier.weight(1f))
+      StatTile("Skipped", y.skipped.toLong(), p.skipped, Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(10.dp))
+    StatTile("Spent on food", y.spendPaise, p.snack, Modifier.fillMaxWidth(), money)
+    val facts = listOfNotNull(
+      y.topDish?.let { "Top dish" to it },
+      y.topPlace?.let { "Top place" to it },
+      y.bestMonth?.let { "Most home meals" to it.format(MONTH_NAME) },
+      y.priciestMonth?.let { "Priciest month" to "${it.format(MONTH_NAME)} · ${money(y.priciestMonthPaise)}" },
+    )
+    if (facts.isNotEmpty()) {
+      Spacer(Modifier.height(12.dp))
+      ValueList(facts)
+    }
+  }
+}
+
+/** Label on the left, value on the right, one row each, divided by thin lines. */
+@Composable
+private fun ValueList(rows: List<Pair<String, String>>) {
+  Column {
+    rows.forEachIndexed { i, (label, value) ->
+      if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1.3f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
   }
 }
 

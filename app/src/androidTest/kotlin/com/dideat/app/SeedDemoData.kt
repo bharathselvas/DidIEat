@@ -13,7 +13,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Not a test: fills the installed app's real database with ~10 weeks of plausible data for screenshots.
+ * Not a test: fills the installed app's real database with ~13 months of plausible data for screenshots.
  * Skipped unless run with `-e seed true`, so normal test runs never touch it.
  */
 class SeedDemoData {
@@ -32,7 +32,7 @@ class SeedDemoData {
       Product(barcode = "8901719110016", name = "Glucose biscuits", brand = "Morning", packSizeG = 70.0, sugar = 25.0, kcal = 454.0, fat = 12.5, salt = 0.6),
       Product(name = "Samosa", packSizeG = 90.0, sugar = 2.0, kcal = 262.0),
     )
-    for (back in 70 downTo 1) {
+    for (back in 400 downTo 1) {
       val day = today.minusDays(back.toLong())
       if (rnd.nextInt(14) == 0) continue // a forgotten day
       repo.setMeal(day, MealType.BREAKFAST, if (rnd.nextInt(10) < 3) MealStatus.SKIPPED else MealStatus.HOME)
@@ -58,6 +58,7 @@ class SeedDemoData {
     repo.setMeal(today, MealType.BREAKFAST, MealStatus.HOME)
     repo.addSnack(snacks[1], 1, 4000, java.time.Instant.now())
     app.settings.setSugarLimit(175)
+    app.settings.setBudget(450000)
   }
 
   /** Fires the dinner reminder now (`-e remind true`), to check the notification and its actions by hand. */

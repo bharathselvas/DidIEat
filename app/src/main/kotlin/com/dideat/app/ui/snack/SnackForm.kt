@@ -34,6 +34,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -70,6 +72,10 @@ fun SnackForm(
   dateNote: String?,
   onBack: () -> Unit,
   onSave: (Product, Int, Long) -> Unit,
+  search: NameSearch = NameSearch.Idle,
+  onSearch: (String) -> Unit = {},
+  onPick: (Product) -> Unit = {},
+  onCloseSearch: () -> Unit = {},
 ) {
   BackHandler(onBack = onBack)
   val p0 = initial.product
@@ -116,6 +122,27 @@ fun SnackForm(
       ProductCard(product ?: p0, fromCache = initial.fromCache)
       initial.note?.let { Note(it) }
       dateNote?.let { Note(it) }
+      var searching by rememberSaveable { mutableStateOf(false) }
+      if (initial.canSearch) {
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(
+          onClick = { searching = true },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("search-by-name"),
+        ) {
+          Icon(Icons.Rounded.Search, contentDescription = null)
+          Spacer(Modifier.width(8.dp))
+          Text("Search Open Food Facts by name")
+        }
+      }
+      if (searching) {
+        NameSearchDialog(
+          initialQuery = name,
+          state = search,
+          onSearch = onSearch,
+          onPick = { searching = false; onPick(it) },
+          onDismiss = { searching = false; onCloseSearch() },
+        )
+      }
 
       Spacer(Modifier.height(16.dp))
       OutlinedTextField(

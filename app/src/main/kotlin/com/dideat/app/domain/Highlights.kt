@@ -88,7 +88,7 @@ fun usualSkips(meals: List<Meal>, period: Period, first: LocalDate?, count: Int 
   if (first == null) return null
   val earlier = generateSequence(period.previous()) { it.previous() }.take(count)
     .map { it.bounds(LocalDate.MAX, first) }
-    .filter { !it.endInclusive.isBefore(first) }
+    .filter { mostlyLogged(it, first) }
     .toList()
   if (earlier.isEmpty()) return null
   return earlier.map { skipCounts(meals, it.start, it.endInclusive).values.sum() }.average()

@@ -109,4 +109,33 @@ class PeriodTest {
     assertNull(deltaOf(5.0, 0.0, "previous month"))
     assertNull(deltaOf(5.0, null, "previous month"))
   }
+
+  @Test fun year_boundsNavigationAndLabels() {
+    val y = Period.Year(2026)
+    assertEquals(y, currentPeriod(PeriodKind.YEAR, today))
+    assertEquals(PeriodKind.YEAR, y.kind)
+    assertEquals(d(2026, 1, 1)..today, y.bounds(today, null))
+    assertEquals(d(2025, 1, 1)..d(2025, 12, 31), Period.Year(2025).bounds(today, null))
+    assertEquals(Period.Year(2025), y.previous())
+    assertEquals(Period.Year(2027), y.next())
+    assertFalse(y.canGoForward(today))
+    assertTrue(Period.Year(2025).canGoForward(today))
+    assertTrue(y.canGoBack(d(2025, 6, 1)))
+    assertFalse(y.canGoBack(d(2026, 2, 1)))
+    assertEquals("2026", y.label())
+    assertEquals("year", y.noun)
+  }
+
+  @Test fun year_comparisonWindow_sameDaysLastYear() {
+    assertEquals(d(2025, 1, 1)..d(2025, 12, 16), Period.Year(2026).comparisonWindow(today, longAgo))
+    assertEquals(d(2024, 1, 1)..d(2024, 12, 31), Period.Year(2025).comparisonWindow(today, longAgo))
+  }
+
+  @Test fun comparisonWindow_skipsMostlyUnloggedPeriods() {
+    // Logging began in mid-November 2025: 2025 is mostly empty, so 2026 has nothing fair to compare with.
+    assertNull(Period.Year(2026).comparisonWindow(today, d(2025, 11, 10)))
+    // Logging began Nov 5: Nov 1–16 is still mostly logged.
+    assertEquals(d(2026, 11, 1)..d(2026, 11, 16), dec.comparisonWindow(today, d(2026, 11, 5)))
+    assertNull(dec.comparisonWindow(today, d(2026, 11, 12)))
+  }
 }

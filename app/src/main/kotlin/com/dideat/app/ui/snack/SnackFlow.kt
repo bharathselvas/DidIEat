@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ fun SnackFlow(date: LocalDate, onClose: () -> Unit) {
   val vm: SnackViewModel = viewModel { SnackViewModel(app.repository) }
   val step by vm.step.collectAsStateWithLifecycle()
   val recent by vm.recent.collectAsStateWithLifecycle()
+  val search by vm.search.collectAsStateWithLifecycle()
   val settings by app.settings.flow.collectAsStateWithLifecycle(Settings())
   val reduce = LocalReduceMotion.current
   val today = LocalDate.now()
@@ -55,16 +57,23 @@ fun SnackFlow(date: LocalDate, onClose: () -> Unit) {
     label = "snack",
   ) { s ->
     when (s) {
-      is SnackStep.Form -> SnackForm(
-        initial = s,
-        symbol = settings.symbol,
-        dateNote = if (date != today) "This will be logged on ${dayLabel(date, today)}." else null,
-        onBack = vm::back,
-        onSave = { product, qty, paise ->
-          val at = date.atTime(if (date == today) LocalTime.now() else LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant()
-          vm.save(product, qty, paise, at, onDone = onClose)
-        },
-      )
+      // Keyed by the form so a search result refills the fields instead of keeping what was typed.
+      is SnackStep.Form -> key(s) {
+        SnackForm(
+          initial = s,
+          symbol = settings.symbol,
+          dateNote = if (date != today) "This will be logged on ${dayLabel(date, today)}." else null,
+          onBack = vm::back,
+          onSave = { product, qty, paise ->
+            val at = date.atTime(if (date == today) LocalTime.now() else LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant()
+            vm.save(product, qty, paise, at, onDone = onClose)
+          },
+          search = search,
+          onSearch = vm::searchName,
+          onPick = vm::useMatch,
+          onCloseSearch = vm::clearSearch,
+        )
+      }
       else -> ScanScreen(
         looking = (s as? SnackStep.Looking)?.barcode,
         onBarcode = vm::onBarcode,

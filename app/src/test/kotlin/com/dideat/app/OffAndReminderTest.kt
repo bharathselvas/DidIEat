@@ -43,4 +43,30 @@ class OffAndReminderTest {
 
   @Test fun reminderTodayIfStillAhead() = assertEquals(at(15, 0), nextTrigger(at(14, 59), LocalTime.of(15, 0)))
   @Test fun reminderTomorrowIfPassed() = assertEquals(at(15, 0).plusDays(1), nextTrigger(at(15, 0), LocalTime.of(15, 0)))
+
+  @Test fun barcodeVariants_upcAndEan13() {
+    assertEquals(listOf("80135890"), com.dideat.app.data.barcodeVariants("80135890"))
+    assertEquals(listOf("034000002405", "0034000002405"), com.dideat.app.data.barcodeVariants("034000002405"))
+    assertEquals(listOf("0034000002405", "034000002405"), com.dideat.app.data.barcodeVariants("0034000002405"))
+    assertEquals(listOf("8000500325384"), com.dideat.app.data.barcodeVariants("8000500325384"))
+  }
+
+  @Test fun nameFallsBackToEnglishThenGeneric() {
+    assertEquals("Kinder Joy", parseOff("1", """{"status":1,"product":{"product_name":"","product_name_en":"Kinder Joy"}}""")!!.name)
+    assertEquals("Egg", parseOff("1", """{"status":1,"product":{"generic_name":"Egg"}}""")!!.name)
+  }
+
+  @Test fun searchResults_keepNamed_nutritionFirst() {
+    val json = """{"products":[
+      {"code":"1","product_name":"Kinder Joy bare"},
+      {"code":"2","product_name":""},
+      {"code":"80135890","product_name":"Kinder Joy","brands":"Ferrero","product_quantity":"20","nutriments":{"sugars_100g":51}}
+    ]}"""
+    val r = com.dideat.app.data.parseOffSearch(json)
+    assertEquals(listOf("Kinder Joy", "Kinder Joy bare"), r.map { it.name })
+    assertEquals("80135890", r[0].barcode)
+    assertEquals(51.0, r[0].sugar!!, 1e-9)
+    assertEquals(20.0, r[0].packSizeG!!, 1e-9)
+    assertTrue(com.dideat.app.data.parseOffSearch("<html>").isEmpty())
+  }
 }

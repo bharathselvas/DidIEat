@@ -2,6 +2,28 @@ package com.dideat.app.ui.today
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -67,6 +89,13 @@ private class ItemRow(name: String = "", price: String = "") {
   val valid get() = blank || (name.isNotBlank() && paise != null)
 }
 
+/** Food names containing [query], those that start with it first; everything when [query] is blank. */
+internal fun matching(all: List<String>, query: String): List<String> {
+  val q = query.trim().lowercase()
+  if (q.isEmpty()) return all
+  return all.filter { it.lowercase().contains(q) }.sortedBy { if (it.lowercase().startsWith(q)) 0 else 1 }
+}
+
 /** Suggestions that start with or contain [query], best matches first, excluding an exact match. */
 internal fun suggest(all: List<String>, query: String, limit: Int = 6): List<String> {
   val q = query.trim().lowercase()
@@ -96,12 +125,21 @@ fun OutsideSheet(
     }
   }
   var place by remember { mutableStateOf(initial.place.orEmpty()) }
-  var focused by remember { mutableIntStateOf(-1) }
   var placeFocused by remember { mutableStateOf(false) }
-  val firstField = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
-  // A fresh outside meal starts typing straight away; editing an existing one doesn't pop the keyboard.
-  LaunchedEffect(Unit) { if (initial.items.isEmpty()) runCatching { firstField.requestFocus() } }
+  // Which row's food is being chosen in the picker; -1 when it's closed.
+  var picking by remember { mutableIntStateOf(-1) }
+  // After a pick, move on to that row's price.
+  var priceNext by remember { mutableIntStateOf(-1) }
+  // A fresh outside meal opens the food picker straight away; editing an existing one doesn't.
+  LaunchedEffect(Unit) { if (initial.items.isEmpty()) picking = 0 }
+  LaunchedEffect(priceNext) {
+    if (priceNext >= 0) {
+      delay(150) // let the picker's window close first
+      runCatching { rows.getOrNull(priceNext)?.priceFocus?.requestFocus() }
+      priceNext = -1
+    }
+  }
   val canSave = rows.all { it.valid }
   val total = rows.sumOf { it.paise ?: 0L }
 
@@ -125,17 +163,26 @@ fun OutsideSheet(
 
       rows.forEachIndexed { i, row ->
         Row(verticalAlignment = Alignment.Top) {
-          OutlinedTextField(
-            value = row.name,
-            onValueChange = { row.name = it },
-            label = { Text("Item") },
-            singleLine = true,
-            isError = row.name.isBlank() && row.paise != null,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            modifier = Modifier.weight(1.5f).testTag("item-name-$i")
-              .then(if (i == 0) Modifier.focusRequester(firstField) else Modifier)
-              .onFocusChanged { if (it.isFocused) focused = i },
-          )
+          // Read-only: tapping it opens the food picker, so the sheet itself stays short.
+          Box(Modifier.weight(1.5f)) {
+            OutlinedTextField(
+              value = row.name,
+              onValueChange = {},
+              readOnly = true,
+              label = { Text("Item") },
+              placeholder = { Text("Choose food") },
+              trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+              singleLine = true,
+              isError = row.name.isBlank() && row.paise != null,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Box(
+              Modifier.matchParentSize().padding(top = 8.dp).clip(RoundedCornerShape(4.dp))
+                .clickable(onClickLabel = "Choose food") { focusManager.clearFocus(); picking = i }
+                .semantics { contentDescription = "Item ${i + 1}: ${row.name.ifBlank { "none chosen" }}"; role = Role.Button }
+                .testTag("item-name-$i"),
+            )
+          }
           Spacer(Modifier.padding(4.dp))
           OutlinedTextField(
             value = row.price,
@@ -149,27 +196,15 @@ fun OutsideSheet(
             modifier = Modifier.weight(1f).testTag("item-price-$i").focusRequester(row.priceFocus),
           )
           if (rows.size > 1) {
-            IconButton(onClick = { rows.removeAt(i); focused = -1 }, modifier = Modifier.padding(top = 8.dp)) {
+            IconButton(onClick = { rows.removeAt(i) }, modifier = Modifier.padding(top = 8.dp)) {
               Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = "Remove item ${i + 1}")
-            }
-          }
-        }
-        val chips = if (focused == i) suggest(foodNames, row.name) else emptyList()
-        AnimatedVisibility(chips.isNotEmpty()) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            chips.forEach { name ->
-              SuggestionChip(
-                // Move focus first: removing a focused chip would send focus to the screen behind the sheet.
-                onClick = { runCatching { row.priceFocus.requestFocus() }; row.name = name },
-                label = { Text(name) },
-              )
             }
           }
         }
         Spacer(Modifier.height(8.dp))
       }
 
-      TextButton(onClick = { rows.add(ItemRow()) }, modifier = Modifier.heightIn(min = 48.dp)) {
+      TextButton(onClick = { rows.add(ItemRow()); picking = rows.lastIndex }, modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(Icons.Rounded.Add, contentDescription = null)
         Spacer(Modifier.padding(4.dp))
         Text("Add item")
@@ -209,6 +244,74 @@ fun OutsideSheet(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+    }
+  }
+
+  rows.getOrNull(picking)?.let { row ->
+    val at = picking
+    FoodPicker(
+      foodNames = foodNames,
+      current = row.name,
+      onPick = { row.name = it; picking = -1; priceNext = at },
+      onDismiss = { picking = -1 },
+    )
+  }
+}
+
+/** Full-screen food chooser: a search bar over every food logged before, plus "Add" for a new one. */
+@Composable
+private fun FoodPicker(foodNames: List<String>, current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+  var query by remember { mutableStateOf(current) }
+  val focus = remember { FocusRequester() }
+  LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+  val q = query.trim()
+  val results = remember(foodNames, q) { matching(foodNames, q) }
+  val exact = results.any { it.equals(q, ignoreCase = true) }
+  Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+      Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp)) {
+          IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close food search") }
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search or add a food") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (q.isNotEmpty()) onPick(results.firstOrNull { it.equals(q, true) } ?: q) }),
+            modifier = Modifier.weight(1f).focusRequester(focus).testTag("food-search"),
+          )
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
+          if (q.isNotEmpty() && !exact) {
+            item {
+              ListItem(
+                headlineContent = { Text("Add “$q”") },
+                leadingContent = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                modifier = Modifier.clickable { onPick(q) }.testTag("food-add"),
+              )
+            }
+          }
+          if (results.isEmpty() && q.isEmpty()) {
+            item {
+              Text(
+                "No saved foods yet.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
+              )
+            }
+          }
+          items(results, key = { it.lowercase() }) { name ->
+            ListItem(
+              headlineContent = { Text(name) },
+              leadingContent = { Icon(Icons.Rounded.History, contentDescription = null) },
+              modifier = Modifier.clickable { onPick(name) },
+            )
+          }
+        }
       }
     }
   }
